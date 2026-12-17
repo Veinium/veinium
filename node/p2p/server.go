@@ -196,7 +196,7 @@ func (s *Server) acceptLoop() {
 			continue
 		}
 		s.mu.Lock()
-		full := len(s.peers) >= s.cfg.MaxPeers
+		full := !s.inboundSlotLocked(ip)
 		s.mu.Unlock()
 		if full {
 			conn.Close()
@@ -204,6 +204,33 @@ func (s *Server) acceptLoop() {
 		}
 		s.addPeer(conn, true, "")
 	}
+}
+
+// MaxInboundPerIP bounds the inbound connections from one IP address (loopback excepted: local tools and test
+// clusters connect many times from 127.0.0.1).
+const MaxInboundPerIP = 4
+
+// inboundSlotLocked reports whether an inbound connection from ip may be accepted (s.mu held). Inbound peers may use
+// at most MaxPeers - MaxOutbound slots, so a flood of inbound connections can never take the slots the node needs
+// for its own outbound connections (eclipse resistance), and one IP gets at most MaxInboundPerIP of them.
+func (s *Server) inboundSlotLocked(ip string) bool {
+	if len(s.peers) >= s.cfg.MaxPeers {
+		return false
+	}
+	nIn, nIP := 0, 0
+	for _, x := range s.peers {
+		if !x.inbound {
+			continue
+		}
+		nIn++
+		if hostOf(x.addr) == ip {
+			nIP++
+		}
+	}
+	if nIn >= max(s.cfg.MaxPeers-MaxOutbound, 1) {
+		return false
+	}
+	return isLoopback(ip) || nIP < MaxInboundPerIP
 }
 
 func hostOf(addr string) string {
