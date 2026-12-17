@@ -297,7 +297,7 @@ func (s *Server) call(method string, rawParams json.RawMessage) (res any, rerr *
 	}
 	defer func() {
 		if p := recover(); p != nil {
-			s.log.Printf("rpc: panic in %s: %v", method, p)
+			s.log.Printf("rpc: panic in %q: %v", method, p)
 			res, rerr = nil, newErr(ErrInternal, "internal error")
 		}
 	}()

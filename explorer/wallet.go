@@ -550,7 +550,7 @@ func (s *Server) post(fn func(http.ResponseWriter, *http.Request) (any, error)) 
 		if err != nil {
 			code, msg := errCode(err)
 			if code >= 500 && s.cfg.Log != nil {
-				s.cfg.Log.Printf("%s %s: %v", r.Method, r.URL.Path, err)
+				s.cfg.Log.Printf("%q %q: %v", r.Method, r.URL.Path, err)
 			}
 			writeJSON(w, code, map[string]string{"error": msg})
 			return

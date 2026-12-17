@@ -282,7 +282,7 @@ func (s *Server) Handler() http.Handler {
 		s.lastSeen.Store(time.Now().UnixNano())
 		defer func() {
 			if v := recover(); v != nil {
-				s.cfg.Log.Printf("api %s: panic: %v", r.URL.Path, v)
+				s.cfg.Log.Printf("api %q: panic: %v", r.URL.Path, v)
 				jsonErr(w, http.StatusInternalServerError, "internal", "internal error")
 			}
 		}()

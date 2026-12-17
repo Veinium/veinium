@@ -154,7 +154,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer func() {
 		if v := recover(); v != nil {
 			if s.cfg.Log != nil {
-				s.cfg.Log.Printf("panic serving %s: %v\n%s", r.URL.Path, v, debug.Stack())
+				s.cfg.Log.Printf("panic serving %q: %v\n%s", r.URL.Path, v, debug.Stack())
 			}
 			http.Error(w, "internal error", http.StatusInternalServerError)
 		}
@@ -231,7 +231,7 @@ func (s *Server) page(fn func(http.ResponseWriter, *http.Request) error) http.Ha
 		if err := fn(w, r); err != nil {
 			code, msg := errCode(err)
 			if code >= 500 && s.cfg.Log != nil {
-				s.cfg.Log.Printf("%s %s: %v", r.Method, r.URL.Path, err)
+				s.cfg.Log.Printf("%q %q: %v", r.Method, r.URL.Path, err)
 			}
 			s.renderCode(w, r, code, "error", "Error", map[string]any{"Code": code, "Message": msg})
 		}
@@ -252,7 +252,7 @@ func (s *Server) api(fn func(*http.Request) (any, error)) http.HandlerFunc {
 		if err != nil {
 			code, msg := errCode(err)
 			if code >= 500 && s.cfg.Log != nil {
-				s.cfg.Log.Printf("%s %s: %v", r.Method, r.URL.Path, err)
+				s.cfg.Log.Printf("%q %q: %v", r.Method, r.URL.Path, err)
 			}
 			writeJSON(w, code, map[string]string{"error": msg})
 			return

@@ -198,7 +198,7 @@ func newProxy(target *url.URL, trustProxy bool, logger *log.Logger) *httputil.Re
 		Transport: &http.Transport{ResponseHeaderTimeout: 20 * time.Second, MaxIdleConnsPerHost: 8, IdleConnTimeout: 60 * time.Second},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			if logger != nil {
-				logger.Printf("proxy %s: %v", r.URL.Path, err)
+				logger.Printf("proxy %q: %v", r.URL.Path, err)
 			}
 			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "the explorer is unreachable, try again in a moment"})
 		},

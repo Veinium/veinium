@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -61,24 +62,24 @@ func (c *Client) CreateAuxBlock(ctx context.Context, address string, algo int) (
 	_ = json.Unmarshal(m["hash"], &ab.Hash)
 	_ = json.Unmarshal(m["previousblockhash"], &ab.PrevHash)
 	_ = json.Unmarshal(m["target"], &ab.Target)
-	if v, err := flexUint(m["chainid"], false); err == nil {
+	if v, err := flexUint(m["chainid"], false); err == nil && v <= math.MaxUint32 {
 		ab.ChainID = uint32(v)
 	}
-	if v, err := flexUint(m["coinbasevalue"], false); err == nil {
+	if v, err := flexUint(m["coinbasevalue"], false); err == nil && v <= math.MaxInt64 {
 		ab.CoinbaseValue = int64(v)
 	}
 	if raw, ok := m["devfund"]; ok {
 		var df map[string]json.RawMessage
 		if json.Unmarshal(raw, &df) == nil {
-			if v, err := flexUint(df["amount"], false); err == nil {
+			if v, err := flexUint(df["amount"], false); err == nil && v <= math.MaxInt64 {
 				ab.DevFund = int64(v)
 			}
 		}
 	}
-	if v, err := flexUint(m["height"], false); err == nil {
+	if v, err := flexUint(m["height"], false); err == nil && v <= math.MaxInt64 {
 		ab.Height = int64(v)
 	}
-	if v, err := flexUint(m["bits"], true); err == nil {
+	if v, err := flexUint(m["bits"], true); err == nil && v <= math.MaxUint32 {
 		ab.Bits = uint32(v)
 	}
 	if raw, ok := m["algo"]; ok {
@@ -87,7 +88,7 @@ func (c *Client) CreateAuxBlock(ctx context.Context, address string, algo int) (
 			if a, ok := types.AlgoFromName(s); ok {
 				ab.Algo = a
 			}
-		} else if v, err := flexUint(raw, false); err == nil {
+		} else if v, err := flexUint(raw, false); err == nil && v < uint64(types.NumAlgos) {
 			ab.Algo = int(v)
 		}
 	}
