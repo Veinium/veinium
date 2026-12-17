@@ -5,9 +5,13 @@
 Veinium is a proof-of-work cryptocurrency written in pure Go. Its blocks are secured by several proof-of-work
 algorithms at once: **five at the mainnet launch** (sha256d, scrypt, KawPow, X11, Groestl) and up to thirteen as the
 others activate at announced heights (Equihash 200,9 and 144,5, RandomX, SHA-512/256d, Skein, Qubit, Odocrypt, FiroPoW).
-It is built to be **merged-mined**: a pool that already mines Bitcoin, Litecoin/Dogecoin, Ravencoin, Dash or
-Groestlcoin can also produce Veinium blocks at no extra hashing cost. Miners keep
-mining the coin they chose and earn VNM on top.
+VNM is mined **by algorithm, not by coin**. Whatever you mine today (ASIC, GPU or CPU), there are two ways to earn VNM:
+
+- **Merged mining** with **any** coin that uses one of these algorithms, for example SHA-256d (Bitcoin, Bitcoin Cash,
+  eCash, Namecoin, Syscoin...), Scrypt (Litecoin, Dogecoin, Pepecoin...), KawPow (Ravencoin, Neoxa, Satox...), X11
+  (Dash...) or Groestl (Groestlcoin...). The parent coin changes nothing; the pool adds the VNM commitment, the same work
+  counts for both chains, and you keep mining the coin you chose with VNM on top, at no extra hashing cost.
+- **Direct mining** of VNM with the same algorithm, solo or in a pool, with no other coin involved.
 
 No premine, no presale. Every VNM comes from block rewards: 97 % of each block subsidy (and all fees) goes to the
 miner, 3 % to a protocol development fund written in the consensus rules and visible on-chain.
