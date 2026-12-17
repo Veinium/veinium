@@ -1,0 +1,62 @@
+# Internal security review: December 2026
+
+**This is an internal review by the Veinium developers. It is not an independent audit.** An independent public
+security review is planned before the final v1.0.0 release; until then, builds are testnet releases.
+
+The review covers the testnet code at commit `c5d5942` and later. Problems are reported privately as described in
+[SECURITY.md](../SECURITY.md).
+
+## Automated checks (on every change)
+
+| Check | What it does | Status |
+|---|---|---|
+| GitHub CodeQL (`security-extended`) | Static security analysis of all Go code | Runs on every push, pull request and weekly |
+| OpenSSF Scorecard | Public score of the repository's security practices | Runs on every push and weekly |
+| Secret scanning + push protection | Blocks credentials from entering the repository | Enabled |
+| Private vulnerability reporting | Confidential reports through GitHub | Enabled |
+| Dependabot | Dependency and GitHub Actions updates | Weekly |
+| CI | vet, tests on Linux, Windows and macOS, race detector, 3-node integration, reproducible release | Every push |
+
+GitHub Actions are pinned by commit hash, and the `main` branch refuses force pushes and deletion.
+
+## Manual review: scope and results
+
+| Area | Files | Result |
+|---|---|---|
+| Block and transaction validation | `consensus/validation.go` | No issue found. It covers sanity checks, duplicate txids (CVE-2012-2459 mutation), merkle root, BIP34 height, locktime finality, value ranges and coinbase value. |
+| Signatures and scripts | `consensus/script.go` | No issue found. Spending is P2PKH only, with strict DER, low-S, compressed keys and `SIGHASH_ALL` only. |
+| UTXO connection and reorgs | `node/chain/chain.go` | No issue found. The checks cover in-block double spends, coinbase maturity and fee accounting, and blocks that fail validation are invalidated. |
+| Emission, auto-balancing and launch envelope | `consensus/reward.go` | No issue found. The envelope uses the parent's time, and the future-time limit is 120 s, so a time-warp gains at most about 2 blocks of envelope. |
+| 3 % development fund | `consensus/devfund.go` | No issue found. The output is mandatory, and the mainnet node refuses to start while the address is unset. |
+| Merged-mining verification | `consensus/auxpow.go` | No issue found. It requires exactly one commitment and coinbase index 0, bounds branch lengths, checks the deterministic chain slot and the KAWPOW nonce/epoch rules, and runs the parent PoW check last. |
+| Deserialization limits | `core/types/types.go` | No issue found. Counts and lengths are bounded before allocation. |
+| Mempool | `node/mempool/mempool.go` | No issue found. It has a minimum relay fee, a bounded size with eviction by feerate, and a bounded orphan pool with expiry. |
+| HTTP services | explorer, web wallet, RPC, desktop wallet UI | No issue found. Timeouts, header and body size limits, per-IP rate limits (explorer), loopback only with a session token and origin checks (wallet UI). |
+| P2P networking | `node/p2p/server.go` | **One issue found and fixed** (see below). |
+
+### Fixed: inbound connections could isolate a node (eclipse)
+
+Inbound connections could fill every peer slot (`MaxPeers`). The outbound dialer stops when all slots are used, so an
+attacker who opened enough inbound connections could keep a node from reaching honest peers. Inbound peers now use at
+most `MaxPeers - MaxOutbound` slots, and one IP address gets at most 4 inbound links (loopback is exempt). The
+regression test is `node/p2p/inbound_slots_test.go`.
+
+### Fixed: CodeQL findings
+
+- The pool RPC client (`tools/rpc`) now range-checks numbers from the node before converting them (chain id, bits,
+  height, values, algo).
+- The explorer, wallet servers and RPC server quote request paths and method names in logs (log injection).
+- The capacity of the explorer block list is bounded by the index size, and the P2P listen port is parsed as a 16-bit
+  value.
+
+### Reviewed and accepted
+
+- `walletui` backup path (CodeQL `go/path-injection`): the destination is a path the user chooses on their own
+  machine. The server listens on loopback only and requires the per-launch session token and a matching Origin, so the
+  path is the user's own input by design.
+
+## Not covered yet
+
+The remaining parent formats (Equihash/Zcash, RandomX/Monero, FiroPoW, Odocrypt) and the algorithms that activate at
+testnet height 3000 will be reviewed when those algorithms are enabled on mainnet. The wallet key derivation (`hd/`) and
+its storage will also be reviewed before v1.0.0.
