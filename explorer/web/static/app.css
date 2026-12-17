@@ -196,7 +196,7 @@ details[open] summary{margin-bottom:8px}
 /* footer */
 .foot{border-top:1px solid var(--line);color:var(--faint);font-size:.84em;padding:18px 0}
 .foot-in{display:flex;gap:16px;justify-content:space-between;flex-wrap:wrap}
-.algos-mini{display:flex;gap:6px;align-items:center}
+.algos-mini{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .algos-mini .dot{width:7px;height:7px;margin-left:6px}
 
 /* responsive */

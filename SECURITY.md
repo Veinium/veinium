@@ -5,7 +5,7 @@ privately first so it can be fixed before it is exploited.
 
 ## Reporting
 
-Email **security@veinium.org** with:
+Email **contact@veinium.org** with "SECURITY" at the start of the subject, and with:
 
 - a description of the issue and its impact (what an attacker gains or breaks);
 - the affected component and version (`veiniumd --version`, or the commit hash);

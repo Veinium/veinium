@@ -69,7 +69,7 @@ integer satoshis in fields ending in `sat` (`"rewardsat": 1000000000`).
 | `GET /api/block/<height or hash>` | full block: header fields, `algo`, `family`, `auxpow`, `parent{parentchaintag,parenthash,parentprevhash,parentheight,...}`, `parentalert`, `final`, `confirmations`, `rewardsat`, `subsidysat`, `feessat`, `devfund`/`devfundsat` (3 % development fund output), `basesubsidysat`, `rewardmultiplier`, `miner` (first non-fund coinbase address), `tx[]` |
 | `GET /api/tx/<txid>` | `txid`, `coinbase`, `mempool`, `blockhash`, `blockheight`, `confirmations`, `time`, `fee`/`feesat`, `total`/`totalsat`, `vin[]{address,value,valuesat,txid,n}`, `vout[]{address,value,valuesat,n,type,devfund}` (`devfund: true` on the coinbase output paying the development fund, shown as "Development fund 3 %") |
 | `GET /api/address/<address>?page=1` | `balance`, `received`, `sent` (each also in `…sat`), `utxos`, `txcount`, `page`, `pages`, `history[]{txid,height,time,delta,deltasat}` (50 per page, newest first) |
-| `GET /api/algos` | the per-algo rows of `/api/status` as an array (sha256d, scrypt, kawpow) |
+| `GET /api/algos` | the per-algo rows of `/api/status` as an array (one row per algorithm) |
 | `GET /api/parents` | `chains[]{tag,entries,alerts,deep,recent[]}`, `alerts[]{tag,parentheight,depth,deep,old,new}`, `deepalerts` |
 | `GET /api/network` | `connections`, `in`, `out`, `subversion`, `peers[]`, `mempool{size,bytes,txs[]}`, `richlist[]`, `sync` |
 | `GET /api/search?q=` | `{type: block or tx or address, id, url}` |
