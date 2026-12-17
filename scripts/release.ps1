@@ -46,8 +46,9 @@ if ($Version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$') {
     throw "version '$Version' is not a semantic version like 1.0.0 or 1.0.0-testnet4"
 }
 
-# Mainnet release guard: the development fund address must be set (consensus/devfund.go).
-if ($Version -notmatch 'testnet') {
+# Mainnet release guard: the development fund address must be set (consensus/devfund.go). It applies to final
+# versions (1.0.0, 1.0.1...); pre-releases (-testnet7, -ci, -rc1) skip it, veiniumd refuses mainnet anyway.
+if ($Version -notmatch '-') {
     $env:VEINIUM_MAINNET_RELEASE = '1'
     & go test -count=1 -run '^TestMainnetDevFundAddressSet$' ./consensus/
     $rc = $LASTEXITCODE

@@ -1,7 +1,7 @@
 // Service worker: makes the wallet shell (pages, styles, scripts, fonts, signing engine) available offline.
 // It never caches /api/ (live chain data) and never sees a secret (those live in IndexedDB, encrypted).
 // Bump VERSION when the shell changes; files are revalidated with ETags on every online load anyway.
-const VERSION = 'veinium-wallet-v1';
+const VERSION = 'veinium-wallet-v2';
 const SHELL = [
   '/', '/index.html', '/manifest.webmanifest', '/config.json',
   '/css/app.css', '/js/app.js', '/js/core.js', '/js/vault.js', '/js/wasm_exec.js', '/wallet.wasm',

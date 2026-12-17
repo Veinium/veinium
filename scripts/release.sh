@@ -29,8 +29,9 @@ fi
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 
-# Mainnet release guard: the development fund address must be set (consensus/devfund.go).
-if [[ "$VERSION" != *testnet* ]]; then
+# Mainnet release guard: the development fund address must be set (consensus/devfund.go). It applies to final
+# versions (1.0.0, 1.0.1...); pre-releases (-testnet7, -ci, -rc1) skip it, veiniumd refuses mainnet anyway.
+if [[ "$VERSION" != *-* ]]; then
 	(cd "$REPO" && VEINIUM_MAINNET_RELEASE=1 go test -count=1 -run '^TestMainnetDevFundAddressSet$' ./consensus/) || { echo "mainnet release refused: MainNetDevFundAddress is not set" >&2; exit 1; }
 fi
 REF="${REF:-HEAD}"
