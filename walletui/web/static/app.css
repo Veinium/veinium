@@ -181,7 +181,7 @@ a { color: inherit; }
 .g-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .g-send { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
 .g-recv { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
-.g-mine { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
+.g-mine { grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr); }
 .sub-note { margin: 2px 0 0 18px; }
 .card {
   position: relative; padding: 22px 24px; border-radius: var(--radius);
@@ -403,6 +403,10 @@ option { background: var(--bg2); }
 .table .actions { text-align: right; white-space: nowrap; }
 .table .actions .icon-btn { margin-left: 4px; }
 .table td .sub { display: block; }
+/* mining table: 5 columns must fit the card at 1440 px without clipping the network hashrate column */
+#mine-table th { letter-spacing: .1em; padding: 0 8px 11px; }
+#mine-table td { padding: 12px 8px; }
+#mine-table th:last-child, #mine-table td:last-child { padding-right: 2px; }
 .amt { font: 500 15px var(--serif); }
 .addr-cell { word-break: break-all; }
 .type { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
@@ -452,7 +456,10 @@ option { background: var(--bg2); }
 .job.error { border-color: rgba(242, 151, 171, .35); color: var(--neg); }
 .spinner { width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgba(217, 182, 107, .25); border-top-color: var(--gold-hi); animation: spin 0.9s linear infinite; flex: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.seg { margin: 6px 0 16px; }
+.seg { margin: 6px 0 16px; flex-wrap: wrap; }
+#mine-algos { display: flex; flex-wrap: nowrap; }
+#mine-algos button { flex: 1 1 auto; padding: 0 8px; }
+.seg button, .seg label { white-space: nowrap; }
 
 /* expired */
 .expired { max-width: 560px; margin: 8vh auto; text-align: center; padding: 40px 34px; }
