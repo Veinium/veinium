@@ -24,8 +24,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # macOS tests run on the Intel image: GitHub's macOS arm64 pool repeatedly failed to start the job
+        # (capacity). darwin/arm64 is still compiled by the build job below.
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
+    # A macOS runner GitHub cannot provide must not turn the whole run red; Linux and Windows stay strict.
+    continue-on-error: ${{ startsWith(matrix.os, 'macos') }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
