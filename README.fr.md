@@ -39,7 +39,37 @@ Guides : [faire tourner un nœud](docs/running-a-node.fr.md) (Windows, Linux, ma
 | Récompenses auto-équilibrées | Un algo qui a produit moins que sa juste part (1/N avec N algos actifs) des 360 derniers blocs paie jusqu'à 2x la récompense de base ; un algo sur-représenté paie jusqu'à 0,5x. L'émission attendue ne change pas. |
 | Finalité multi-matériel | Un bloc devient final (jamais réorganisé par le nœud) quand 10 blocs sont construits dessus, dont au moins 2 blocs de chacune de 2 familles de matériel (ASIC et GPU). |
 | Registre des chaînes parentes | Chaque bloc fusionné enregistre le bloc parent qui l'a porté. Les nœuds détectent les réorganisations des chaînes parentes (une possible attaque à 51 % sur une petite chaîne) et publient des alertes via RPC. |
-| Lancement équitable | Récompense de base 10 VNM, halving tous les 1 051 200 blocs (environ 2 ans), plafond 21 024 000 VNM. |
+| Lancement équitable | Récompense de base 10 VNM, halving tous les 1 051 200 blocs (environ 2 ans), plafond 21 024 000 VNM. Fonds de développement de 3 % pris sur chaque subvention (0,3 VNM d'un bloc de 10 VNM), à l'intérieur du plafond. |
+
+## Lancement équitable, en chiffres
+
+Ce sont des règles de consensus de ce dépôt, pas des promesses :
+
+- **Aucun minage anticipé.** Tout bloc du mainnet après la genèse doit être horodaté au plus tôt le 2027-01-02 à
+  17:00 UTC (`LaunchTime` 1798909200). Les développeurs ne peuvent pas miner avant tout le monde.
+- **Pas de premine, pas de prévente, pas d'ICO.** La coinbase de la genèse est inutilisable ; chaque pièce vient des
+  récompenses de bloc.
+- **Enveloppe d'émission au lancement.** L'émission totale ne peut jamais dépasser 200 VNM plus 12,5 VNM par minute
+  depuis le lancement (`BaseSubsidy × (20 + ⌊t × 5 / 240⌋)`, t en secondes) : au plus 950 VNM après la première heure
+  et environ 18 200 VNM après le premier jour (0,0045 % et 0,09 % du plafond). Un gros mineur arrivé en premier ne
+  gagne rien au-delà de l'enveloppe.
+- **Aucun algorithme seul ne peut diriger la chaîne.** Cinq algorithmes avec leur propre difficulté, récompenses
+  équilibrées sur les 360 derniers blocs, au plus 6 blocs consécutifs d'un même algorithme, et meilleure chaîne
+  choisie par travail géométrique sur tous les algorithmes.
+- **Le fonds de développement est visible.** 3 % de chaque subvention vont à une adresse fixe publiée avant le
+  lancement ; un bloc qui ne la paie pas est invalide. Les mineurs gardent 97 % de la subvention et 100 % des frais.
+
+## État de la sécurité
+
+- Chaque fonction de hachage est vérifiée contre les vecteurs de test officiels ; le dépôt compte plus de 100 fichiers
+  de tests, des tests de fuzzing et une CI sous Linux, Windows et macOS avec le détecteur de concurrence, un test
+  d'intégration et une vérification de compilation reproductible.
+- Les versions sont reproductibles et leur `SHA256SUMS` est signé avec la clé de publication Ed25519 (voir
+  [Vérifier un téléchargement](#vérifier-un-téléchargement)).
+- Les nouveaux algorithmes tournent d'abord sur le testnet public et ne s'activent sur le mainnet qu'à une hauteur
+  annoncée à l'avance.
+- Une revue de sécurité publique et indépendante est prévue avant la version finale v1.0.0. D'ici là, les versions
+  actuelles sont des versions de testnet. Signaler une faille en privé : voir [SECURITY.md](SECURITY.md).
 
 ## Compilation
 

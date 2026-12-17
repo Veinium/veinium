@@ -38,6 +38,33 @@ Guides: [running a node](docs/running-a-node.md) (Windows, Linux, macOS, Docker)
 | Parent-chain registry | Every merged-mined block records which parent block carried it. Nodes detect parent-chain reorgs (a possible 51 % attack on a small parent chain) and expose alerts over RPC. |
 | Fair launch | 10 VNM base reward, halving every 1,051,200 blocks (about 2 years), hard cap 21,024,000 VNM. 3 % development fund taken from each subsidy (0.3 VNM of a 10 VNM block), inside the cap. |
 
+## Launch fairness, in numbers
+
+These are consensus rules in this repository, not promises:
+
+- **No early mining.** Every mainnet block after genesis must be timestamped at or after 2027-01-02 17:00 UTC
+  (`LaunchTime` 1798909200). The developers cannot mine before anyone else.
+- **No premine, no presale, no ICO.** The genesis coinbase is unspendable; every coin comes from block rewards.
+- **Launch emission envelope.** Total issuance can never exceed 200 VNM plus 12.5 VNM per minute since launch
+  (`BaseSubsidy × (20 + ⌊t × 5 / 240⌋)`, t in seconds). That is at most 950 VNM after the first hour and about
+  18,200 VNM after the first day (0.0045 % and 0.09 % of the cap). A large miner who arrives first earns nothing
+  beyond the envelope.
+- **No single algorithm can run the chain.** Five algorithms with their own difficulty, rewards balanced over the
+  last 360 blocks, at most 6 consecutive blocks of one algorithm, and the best chain chosen by geometric work across
+  all algorithms.
+- **The development fund is visible.** 3 % of each subsidy goes to one fixed address published before launch; a block
+  that does not pay it is invalid. Miners keep 97 % of the subsidy and 100 % of the fees.
+
+## Security status
+
+- Every hash function is checked against official test vectors; the repository has 100+ test files, fuzz tests, and
+  CI on Linux, Windows and macOS with the race detector, an integration test and a reproducible-build check.
+- Releases are reproducible and their `SHA256SUMS` is signed with the Ed25519 release key (see
+  [Verify a download](#verify-a-download)).
+- New algorithms run on the public testnet first and activate on mainnet only at a height announced in advance.
+- An independent public security review is planned before the final v1.0.0 release. Until then, current builds are
+  testnet releases. Report vulnerabilities privately: see [SECURITY.md](SECURITY.md).
+
 ## Build
 
 Requirements: Go 1.27 or newer. No cgo and no external libraries.
