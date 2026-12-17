@@ -19,10 +19,10 @@ const (
 
 // Development fund addresses (P2PKH, SPEC §6.1).
 //
-// MainNetDevFundAddress MUST be set before mainnet ships: the address is generated on the owner's PC (never on a
-// server) and pasted here. While it holds this placeholder, TestMainnetDevFundAddressSet fails, veiniumd refuses to
-// start on mainnet and no mainnet block above genesis can be validated or templated (ErrDevFundUnset).
-const MainNetDevFundAddress = "SET-ME-mainnet-development-fund-P2PKH-address"
+// MainNetDevFundAddress was generated offline on the owner's PC (tools/fundkey, never on a server) on 2026-12-17.
+// Without a valid address here TestMainnetDevFundAddressSet fails, veiniumd refuses to start on mainnet and no mainnet
+// block above genesis can be validated or templated (ErrDevFundUnset).
+const MainNetDevFundAddress = "VKWf4q6CvJe9mmDtmP3gyppigVP6dKJ7mF"
 
 // TestNetDevFundAddress and RegTestDevFundAddress were generated with vein/hd (BIP44 coin type 1, receive
 // addresses 0 and 1 of account 0 of one recovery phrase). The key is kept off-repo.

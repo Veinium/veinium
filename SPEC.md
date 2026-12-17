@@ -242,13 +242,13 @@ Owner decision of 2026-12-16; it replaces the former "no developer fee" rule. Co
 
   | network  | address                                   | scriptPubKey                                          |
   |----------|-------------------------------------------|-------------------------------------------------------|
-  | mainnet  | `MainNetDevFundAddress` (to be set, P2PKH 'V...') | `76a914 <hash160> 88ac`                        |
+  | mainnet  | `VKWf4q6CvJe9mmDtmP3gyppigVP6dKJ7mF`      | `76a914611a60324eb8f7a370655dbcc84eca9d2be046b688ac`  |
   | testnet3 | `tUn77gwVyCzeTWNZCkFhL7Z7HpKRXKNsrP`      | `76a914efb749a4b641a72c035aeef9ad42eb3d70c19a3188ac`  |
   | regtest  | `tHBaqBBSjdVN1rSnBFdJ5J4BVjoRuABoRC`      | `76a91470867b1f3fcd794d790a75d254d8011985ed795888ac`  |
 
-  The mainnet address is generated offline on the owner's machine. Until it replaces the placeholder,
-  `TestMainnetDevFundAddressSet` fails, `veiniumd` refuses to start on mainnet and no mainnet block above genesis
-  can be validated or templated (`ErrDevFundUnset`).
+  The mainnet address was generated offline on the owner's machine (tools/fundkey, BIP39 24 words, BIP44 path
+  m/44'/5656141'/0'/0/0); the key never touched a server. A build without it fails `TestMainnetDevFundAddressSet`,
+  `veiniumd` refuses to start on mainnet and no mainnet block above genesis can be validated (`ErrDevFundUnset`).
 - **Activation** (`DevFundHeight`): mainnet from height 1 (the first block after genesis, i.e. the launch);
   testnet3 from height 3000 (`TestNetNewAlgosHeight`, the algos 8..12 upgrade: blocks below 3000 are unaffected);
   regtest from height 1.

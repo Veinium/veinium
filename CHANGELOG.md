@@ -6,6 +6,10 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
 
 ## [1.0.0-testnet8] - 2026-12-17
 
+### Added
+- Mainnet development fund address set: `VKWf4q6CvJe9mmDtmP3gyppigVP6dKJ7mF` (P2PKH, generated offline on the
+  owner's PC). Mainnet builds no longer refuse to start for a missing fund address.
+
 ### Fixed
 - A fresh install found no peers: the DNS seed list was empty, so a new node (or a double-clicked wallet starting its
   own node) waited forever at height 0. Mainnet and testnet now ask `seed.veinium.org` when the address book is empty;
