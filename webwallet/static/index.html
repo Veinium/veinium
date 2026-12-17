@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Veinium Wallet</title>
+<meta name="description" content="Wallet for Veinium (VNM), a proof-of-work cryptocurrency: create a wallet, receive and send VNM. Your keys never leave your device.">
+<meta name="theme-color" content="#0b0a09">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Veinium">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/img/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/img/favicon-32.png">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<link rel="preload" href="/fonts/playfair-700bold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/css/app.css">
+<script src="/js/wasm_exec.js" defer></script>
+<script src="/js/app.js" type="module"></script>
+</head>
+<body class="booting">
+<a class="skip" href="#main">Skip to content</a>
+
+<aside class="brand-panel" aria-hidden="true">
+  <img class="brand-coin" src="/img/logo-144.png" srcset="/img/logo-144.png 1x, /img/logo-144.png 2x" width="144" height="144" alt="">
+  <p class="brand-kicker">Veinium · proof-of-work cryptocurrency</p>
+  <p class="brand-title">Your keys.<br><em>Your coins.</em><br>Your device.</p>
+  <ul class="brand-points">
+    <li>Keys are created and kept in this browser only.</li>
+    <li>Transactions are signed here by the same Go code the Veinium node runs.</li>
+    <li>The server only sees public chain data and signed transactions.</li>
+  </ul>
+</aside>
+
+<div class="app">
+  <header class="top">
+    <a class="brand" href="#" data-go="home" aria-label="Veinium Wallet, home">
+      <img src="/img/o4c-34.png" srcset="/img/o4c-34.png 1x, /img/o4c-68.png 2x, /img/o4c-102.png 3x" width="34" height="34" alt="">
+      <span>Veinium <em>Wallet</em></span>
+    </a>
+    <span class="net" id="netBadge" hidden></span>
+    <button class="icon-btn" id="lockBtn" type="button" hidden aria-label="Lock the wallet" title="Lock">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+    </button>
+  </header>
+
+  <main id="main" tabindex="-1">
+
+    <!-- boot -->
+    <section class="screen" data-screen="boot">
+      <div class="center">
+        <div class="spinner" aria-hidden="true"></div>
+        <p id="bootMsg" role="status">Loading the signing engine…</p>
+      </div>
+    </section>
+
+    <!-- welcome -->
+    <section class="screen" data-screen="welcome" hidden>
+      <h1 tabindex="-1">Welcome to <em>Veinium</em></h1>
+      <p class="lead">A wallet for VNM, the Veinium proof-of-work cryptocurrency. It lives on your device: no account, no e-mail, nothing to install.</p>
+      <div class="stack">
+        <button class="btn primary" type="button" data-go="create-intro">Create a new wallet</button>
+        <button class="btn ghost" type="button" data-go="restore">I already have a recovery phrase</button>
+      </div>
+      <div class="note">
+        <b>How it works.</b> Your wallet is a list of 12 words, the <em>recovery phrase</em>. Whoever has those words
+        has the coins. We never see them, so nobody can recover them for you.
+      </div>
+    </section>
+
+    <!-- create: warnings -->
+    <section class="screen" data-screen="create-intro" hidden>
+      <p class="step">Step 1 of 4</p>
+      <h1 tabindex="-1">Before you start</h1>
+      <p class="lead">You are about to see your recovery phrase. Find a pen and paper.</p>
+      <form id="introForm" class="stack">
+        <label class="check"><input type="checkbox" required> <span>If I lose my recovery phrase, my coins are lost. Nobody can reset it.</span></label>
+        <label class="check"><input type="checkbox" required> <span>Anyone who sees my recovery phrase can take my coins. Veinium will never ask for it.</span></label>
+        <label class="check"><input type="checkbox" required> <span>I will write it on paper, not in a screenshot, a photo, an e-mail or a chat.</span></label>
+        <button class="btn primary" type="submit">Show my recovery phrase</button>
+        <button class="btn text" type="button" data-go="welcome">Back</button>
+      </form>
+    </section>
+
+    <!-- create: words -->
+    <section class="screen" data-screen="create-words" hidden>
+      <p class="step">Step 2 of 4</p>
+      <h1 tabindex="-1">Your recovery phrase</h1>
+      <p class="lead">Write these 12 words down, in order. Check every word twice.</p>
+      <div class="words-wrap">
+        <ol class="words" id="newWords" aria-label="Recovery phrase"></ol>
+        <button class="reveal" id="revealBtn" type="button">Tap to reveal<br><small>make sure nobody is watching</small></button>
+      </div>
+      <div class="stack">
+        <button class="btn primary" id="wroteBtn" type="button" disabled>I wrote them down</button>
+        <button class="btn text" type="button" data-go="create-intro">Back</button>
+      </div>
+    </section>
+
+    <!-- backup quiz (create and later backups) -->
+    <section class="screen" data-screen="quiz" hidden>
+      <p class="step" id="quizStep">Step 3 of 4</p>
+      <h1 tabindex="-1">Check your backup</h1>
+      <p class="lead">Pick the right word for each position, from what you wrote down.</p>
+      <form id="quizForm" class="stack">
+        <div id="quizQs"></div>
+        <p class="error" id="quizErr" role="alert" hidden></p>
+        <button class="btn primary" type="submit">Confirm</button>
+        <button class="btn text" type="button" id="quizBack">Show the words again</button>
+        <button class="btn text subtle" type="button" id="quizSkip">Skip for now (not recommended)</button>
+      </form>
+    </section>
+
+    <!-- password -->
+    <section class="screen" data-screen="password" hidden>
+      <p class="step" id="pwStep">Step 4 of 4</p>
+      <h1 tabindex="-1">Protect this device</h1>
+      <p class="lead">Choose a password to unlock the wallet on this device. It encrypts your recovery phrase here; it cannot replace it.</p>
+      <form id="pwForm" class="stack" autocomplete="off">
+        <label class="field"><span>Password (8 characters or more)</span>
+          <input type="password" id="pw1" minlength="8" maxlength="256" required autocomplete="new-password"></label>
+        <div class="meter" aria-hidden="true"><i id="pwMeter"></i></div>
+        <p class="hint" id="pwHint">Use a sentence or several words. Longer is stronger.</p>
+        <label class="field"><span>Repeat the password</span>
+          <input type="password" id="pw2" minlength="8" maxlength="256" required autocomplete="new-password"></label>
+        <p class="error" id="pwErr" role="alert" hidden></p>
+        <button class="btn primary" type="submit" id="pwSubmit">Create my wallet</button>
+        <button class="btn text" type="button" id="pwBack">Back</button>
+      </form>
+    </section>
+
+    <!-- restore -->
+    <section class="screen" data-screen="restore" hidden>
+      <h1 tabindex="-1">Restore a wallet</h1>
+      <p class="lead">Type your recovery phrase. You can also paste all the words into the first box.</p>
+      <div class="seg" role="radiogroup" aria-label="Number of words">
+        <button type="button" role="radio" aria-checked="true" data-words="12">12 words</button>
+        <button type="button" role="radio" aria-checked="false" data-words="24">24 words</button>
+      </div>
+      <form id="restoreForm" class="stack" autocomplete="off">
+        <ol class="words inputs" id="restoreWords"></ol>
+        <div class="suggest" id="suggest" aria-live="polite"></div>
+        <details class="adv">
+          <summary>Advanced: BIP39 passphrase</summary>
+          <p class="hint">Only if your wallet was created with an extra passphrase (sometimes called the 25th word). Leave empty otherwise.</p>
+          <label class="field"><span>Passphrase</span><input type="password" id="bip39pass" maxlength="256" autocomplete="off"></label>
+        </details>
+        <p class="error" id="restoreErr" role="alert" hidden></p>
+        <button class="btn primary" type="submit">Continue</button>
+        <button class="btn text" type="button" data-go="welcome" id="restoreBack">Back</button>
+      </form>
+    </section>
+
+    <!-- unlock -->
+    <section class="screen" data-screen="unlock" hidden>
+      <div class="hero-coin"><img src="/img/logo-96.png" srcset="/img/logo-96.png 1x, /img/logo-144.png 1.5x, /img/icon-512.png 3x" width="96" height="96" alt=""></div>
+      <h1 tabindex="-1" class="c">Welcome back</h1>
+      <form id="unlockForm" class="stack" autocomplete="off">
+        <label class="field"><span>Password</span>
+          <input type="password" id="unlockPw" required autocomplete="current-password" maxlength="256"></label>
+        <p class="error" id="unlockErr" role="alert" hidden></p>
+        <button class="btn primary" type="submit" id="unlockBtn">Unlock</button>
+        <button class="btn text subtle" type="button" id="forgotBtn">Forgot the password?</button>
+      </form>
+    </section>
+
+    <!-- home -->
+    <section class="screen" data-screen="home" hidden>
+      <div class="banner warn" id="backupBanner" hidden>
+        <b>Back up your recovery phrase.</b> Without it, losing this device means losing your coins.
+        <button class="btn small" type="button" id="backupNow">Back up now</button>
+      </div>
+      <div class="balance-card">
+        <p class="label">Available</p>
+        <p class="balance"><span id="balMain">0.00000000</span> <small>VNM</small></p>
+        <dl class="bal-rows">
+          <div><dt>Pending</dt><dd id="balPending">0</dd></div>
+          <div><dt>Immature (mined)</dt><dd id="balImmature">0</dd></div>
+        </dl>
+        <p class="sync" id="syncLine" role="status">Not synced yet</p>
+      </div>
+      <div class="actions">
+        <button class="btn primary" type="button" data-go="receive">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v13M6 11l6 6 6-6M5 20h14"/></svg>Receive</button>
+        <button class="btn primary" type="button" data-go="send">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V7M6 13l6-6 6 6M5 4h14"/></svg>Send</button>
+      </div>
+      <div class="list-head"><h2>Recent activity</h2><button class="btn small ghost" type="button" id="refreshBtn">Refresh</button></div>
+      <ul class="txs" id="recentTxs"></ul>
+      <p class="empty" id="noTxs">No transactions yet. Tap <b>Receive</b> to get your address.</p>
+    </section>
+
+    <!-- receive -->
+    <section class="screen" data-screen="receive" hidden>
+      <h1 tabindex="-1">Receive VNM</h1>
+      <p class="lead" id="recvLead">Share this address or let the sender scan the code.</p>
+      <div class="banner warn" id="recvBackup" hidden><b>Your recovery phrase is not backed up.</b> Back it up before you receive coins.
+        <button class="btn small" type="button" data-backup>Back up now</button></div>
+      <div class="qr" id="qr" role="img" aria-label="QR code of your address"></div>
+      <p class="addr mono" id="recvAddr"></p>
+      <div class="stack row2">
+        <button class="btn primary" type="button" id="copyAddr">Copy address</button>
+        <button class="btn ghost" type="button" id="newAddr">New address</button>
+      </div>
+      <p class="hint" id="recvPath"></p>
+    </section>
+
+    <!-- send -->
+    <section class="screen" data-screen="send" hidden>
+      <h1 tabindex="-1">Send VNM</h1>
+      <form id="sendForm" class="stack" autocomplete="off" novalidate>
+        <label class="field"><span>Recipient address</span>
+          <textarea id="sendTo" rows="2" spellcheck="false" autocapitalize="off" maxlength="64" required></textarea></label>
+        <p class="field-msg" id="toMsg" aria-live="polite"></p>
+        <label class="field"><span>Amount (VNM)</span>
+          <span class="with-btn"><input id="sendAmt" inputmode="decimal" autocomplete="off" placeholder="0.00" maxlength="20" required>
+          <button class="btn small ghost" type="button" id="maxBtn">MAX</button></span></label>
+        <p class="field-msg" id="amtMsg" aria-live="polite"></p>
+        <fieldset class="fee">
+          <legend>Network fee</legend>
+          <label><input type="radio" name="fee" value="normal" checked> <span>Normal</span> <small id="feeNormal"></small></label>
+          <label><input type="radio" name="fee" value="fast"> <span>Fast</span> <small id="feeFast"></small></label>
+        </fieldset>
+        <p class="hint">Available: <b id="sendAvail">0</b> VNM</p>
+        <p class="error" id="sendErr" role="alert" hidden></p>
+        <button class="btn primary" type="submit" id="reviewBtn">Review</button>
+      </form>
+    </section>
+
+    <!-- confirm -->
+    <section class="screen" data-screen="confirm" hidden>
+      <h1 tabindex="-1">Confirm payment</h1>
+      <dl class="summary">
+        <div><dt>To</dt><dd class="mono addr" id="cTo"></dd></div>
+        <div><dt>Amount</dt><dd id="cAmt"></dd></div>
+        <div><dt>Network fee</dt><dd id="cFee"></dd></div>
+        <div class="total"><dt>Total</dt><dd id="cTotal"></dd></div>
+        <div><dt>Left after sending</dt><dd id="cLeft"></dd></div>
+      </dl>
+      <p class="hint">Payments cannot be cancelled once sent. Check the address.</p>
+      <p class="error" id="confirmErr" role="alert" hidden></p>
+      <div class="stack">
+        <button class="btn primary" type="button" id="sendNow">Send now</button>
+        <button class="btn text" type="button" data-go="send">Edit</button>
+      </div>
+    </section>
+
+    <!-- sent -->
+    <section class="screen" data-screen="sent" hidden>
+      <div class="done-mark" aria-hidden="true">✓</div>
+      <h1 tabindex="-1" class="c">Sent</h1>
+      <p class="lead c" id="sentLead"></p>
+      <p class="mono addr c" id="sentTx"></p>
+      <div class="stack">
+        <a class="btn ghost" id="sentLink" target="_blank" rel="noopener noreferrer">View in the explorer</a>
+        <button class="btn primary" type="button" data-go="home">Done</button>
+      </div>
+    </section>
+
+    <!-- history -->
+    <section class="screen" data-screen="history" hidden>
+      <h1 tabindex="-1">History</h1>
+      <ul class="txs" id="allTxs"></ul>
+      <p class="empty" id="noHist">No transactions yet.</p>
+    </section>
+
+    <!-- settings -->
+    <section class="screen" data-screen="settings" hidden>
+      <h1 tabindex="-1">Settings</h1>
+      <div class="group">
+        <label class="field"><span>Network</span>
+          <select id="netSelect"></select></label>
+        <p class="hint" id="netHint"></p>
+        <label class="field"><span>Lock automatically after</span>
+          <select id="autolock">
+            <option value="1">1 minute</option><option value="5">5 minutes</option>
+            <option value="15">15 minutes</option><option value="30">30 minutes</option>
+          </select></label>
+      </div>
+      <div class="group">
+        <button class="btn ghost" type="button" data-go="reveal">Show recovery phrase</button>
+        <button class="btn ghost" type="button" data-go="change-pw">Change password</button>
+        <button class="btn danger" type="button" data-go="wipe">Remove wallet from this device</button>
+      </div>
+      <details class="adv">
+        <summary>Security and privacy</summary>
+        <ul class="plain">
+          <li>Your recovery phrase is encrypted on this device (AES-GCM, key from your password with PBKDF2-SHA256, 600,000 rounds).</li>
+          <li>Keys are derived and transactions signed inside this page, by Veinium's own Go code compiled to WebAssembly.</li>
+          <li>The server sees your public addresses (to find your coins) and your signed transactions. Nothing else.</li>
+          <li>No analytics, no cookies, no third-party content.</li>
+          <li>Derivation: BIP39 / BIP32 / BIP44, path <span class="mono" id="acctPath"></span>.</li>
+        </ul>
+      </details>
+      <p class="hint c" id="aboutLine">Veinium Wallet</p>
+    </section>
+
+    <!-- reveal phrase -->
+    <section class="screen" data-screen="reveal" hidden>
+      <h1 tabindex="-1">Recovery phrase</h1>
+      <form id="revealForm" class="stack" autocomplete="off">
+        <p class="lead">Enter your password to see the words. Make sure nobody is watching.</p>
+        <label class="field"><span>Password</span><input type="password" id="revealPw" required autocomplete="current-password"></label>
+        <p class="error" id="revealErr" role="alert" hidden></p>
+        <button class="btn primary" type="submit">Show</button>
+        <button class="btn text" type="button" data-go="settings">Back</button>
+      </form>
+      <div id="revealOut" hidden>
+        <ol class="words" id="revealWords" aria-label="Recovery phrase"></ol>
+        <p class="hint" id="revealPass" hidden>This wallet also uses a BIP39 passphrase: you need it too to restore.</p>
+        <div class="stack">
+          <button class="btn primary" type="button" id="revealQuiz">Check my backup</button>
+          <button class="btn text" type="button" id="revealDone">Hide</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- change password -->
+    <section class="screen" data-screen="change-pw" hidden>
+      <h1 tabindex="-1">Change password</h1>
+      <form id="cpForm" class="stack" autocomplete="off">
+        <label class="field"><span>Current password</span><input type="password" id="cpOld" required autocomplete="current-password"></label>
+        <label class="field"><span>New password (8 characters or more)</span><input type="password" id="cpNew" minlength="8" required autocomplete="new-password"></label>
+        <label class="field"><span>Repeat the new password</span><input type="password" id="cpNew2" minlength="8" required autocomplete="new-password"></label>
+        <p class="error" id="cpErr" role="alert" hidden></p>
+        <button class="btn primary" type="submit">Change password</button>
+        <button class="btn text" type="button" data-go="settings">Cancel</button>
+      </form>
+    </section>
+
+    <!-- wipe -->
+    <section class="screen" data-screen="wipe" hidden>
+      <h1 tabindex="-1">Remove this wallet</h1>
+      <p class="lead">This deletes the encrypted wallet from this device. Your coins stay on the blockchain, but only your
+        recovery phrase can bring them back.</p>
+      <form id="wipeForm" class="stack" autocomplete="off">
+        <label class="check"><input type="checkbox" required> <span>I have my recovery phrase written down.</span></label>
+        <label class="field"><span>Type <b>REMOVE</b> to confirm</span><input id="wipeWord" required autocapitalize="characters"></label>
+        <p class="error" id="wipeErr" role="alert" hidden></p>
+        <button class="btn danger" type="submit">Remove wallet</button>
+        <button class="btn text" type="button" id="wipeCancel">Cancel</button>
+      </form>
+    </section>
+
+  </main>
+
+  <nav class="tabs" id="tabs" hidden aria-label="Wallet">
+    <button type="button" data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>
+    <button type="button" data-go="receive"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v13M6 11l6 6 6-6M5 20h14"/></svg>Receive</button>
+    <button type="button" data-go="send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V7M6 13l6-6 6 6M5 4h14"/></svg>Send</button>
+    <button type="button" data-go="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>History</button>
+    <button type="button" data-go="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</button>
+  </nav>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<noscript><p class="noscript">The Veinium Wallet needs JavaScript and WebAssembly.</p></noscript>
+</body>
+</html>

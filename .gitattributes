@@ -1,0 +1,12 @@
+# Line endings: LF in the repository and in checkouts for source, docs and shell scripts, so release archives
+# (built from `git archive`) and embedded files are identical on every OS.
+*.go    text eol=lf
+*.md    text eol=lf
+*.sh    text eol=lf
+go.mod  text eol=lf
+go.sum  text eol=lf
+
+# Binary files.
+*.png   binary
+*.ico   binary
+*.syso  binary

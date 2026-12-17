@@ -1,0 +1,8 @@
+{{define "content"}}{{with .Data}}
+<section class="card error-card">
+  <span class="eyebrow">Error {{.Code}}</span>
+  <h1 class="h1">{{if eq .Code 404}}Not found{{else if eq .Code 400}}Invalid request{{else}}Something went wrong{{end}}</h1>
+  <p class="lead">{{.Message}}</p>
+  <p><a href="/">Back to the latest blocks</a></p>
+</section>
+{{end}}{{end}}

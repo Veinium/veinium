@@ -1,0 +1,239 @@
+# Veinium (VNM)
+
+**Minez ce que vous voulez, gagnez aussi du VNM, et protégez les petites chaînes contre les attaques à 51 %.**
+
+Veinium est une cryptomonnaie à preuve de travail écrite en Go pur. Ses blocs sont sécurisés par plusieurs
+algorithmes à la fois : **cinq au lancement du mainnet** (sha256d, scrypt, KawPow, X11, Groestl), jusqu'à treize à
+mesure que les autres s'activent à des hauteurs annoncées (Equihash 200,9 et 144,5, RandomX, SHA-512/256d, Skein,
+Qubit, Odocrypt, FiroPoW). Elle est conçue pour le **minage fusionné** (merged mining) :
+un pool qui mine déjà Bitcoin, Litecoin/Dogecoin, Ravencoin, Dash ou Groestlcoin peut aussi produire des blocs
+Veinium sans calcul supplémentaire. Les mineurs continuent de miner la pièce de leur choix et gagnent du VNM
+en plus.
+
+Pas de premine, pas de prévente. Chaque VNM provient d'une récompense de bloc : 97 % de la subvention de chaque
+bloc (et tous les frais) vont au mineur, 3 % à un fonds de développement du protocole inscrit dans les règles de
+consensus et visible on-chain.
+
+> Statut : **pré-lancement / testnet**. Il n'existe pas encore de mainnet. Les constantes de consensus peuvent
+> encore changer. Le nom de code pendant le développement était « VEIN » ; le module Go s'appelle toujours `vein`.
+
+Version anglaise : [README.md](README.md). Conception et économie : [WHITEPAPER.md](WHITEPAPER.md).
+Règles exactes : [SPEC.md](SPEC.md).
+
+Guides : [faire tourner un nœud](docs/running-a-node.fr.md) (Windows, Linux, macOS, Docker) ·
+[minage](docs/mining.md) (EN) · [référence RPC](docs/rpc.md) (EN) · [options en ligne de commande](docs/cli.md)
+(EN) · [journal des versions](CHANGELOG.md) · [contribuer](CONTRIBUTING.md).
+
+## Ce qui rend Veinium unique
+
+| Fonction | Ce que cela signifie |
+|---|---|
+| Minage fusionné multi-algo (AuxPoW) | AuxPoW compatible Namecoin pour des chaînes parentes **sha256d**, **scrypt**, **KawPow**, **X11** et **Groestl** au lancement (13 algorithmes dans le code, voir [docs/mining.md](docs/mining.md)). Les pools ajoutent Veinium comme chaîne auxiliaire, à côté des chaînes de type Namecoin/Dogecoin. |
+| LWMA par algorithme | Chaque algo a sa propre difficulté (LWMA-1, fenêtre de 45 blocs, cible de 60 s × le nombre d'algos actifs, soit 300 s par algo avec les cinq algos du lancement et un bloc par minute en moyenne) : une variation de hashrate sur un algo ne perturbe pas les autres. |
+| Poids géométrique de la chaîne | La meilleure chaîne est celle qui a le plus de travail *géométrique* sur tous les algos : un attaquant doit fournir du travail sur chaque algo, pas seulement sur le moins cher. Au plus 6 blocs consécutifs d'un même algo. |
+| Récompenses auto-équilibrées | Un algo qui a produit moins que sa juste part (1/N avec N algos actifs) des 360 derniers blocs paie jusqu'à 2x la récompense de base ; un algo sur-représenté paie jusqu'à 0,5x. L'émission attendue ne change pas. |
+| Finalité multi-matériel | Un bloc devient final (jamais réorganisé par le nœud) quand 10 blocs sont construits dessus, dont au moins 2 blocs de chacune de 2 familles de matériel (ASIC et GPU). |
+| Registre des chaînes parentes | Chaque bloc fusionné enregistre le bloc parent qui l'a porté. Les nœuds détectent les réorganisations des chaînes parentes (une possible attaque à 51 % sur une petite chaîne) et publient des alertes via RPC. |
+| Lancement équitable | Récompense de base 10 VNM, halving tous les 1 051 200 blocs (environ 2 ans), plafond 21 024 000 VNM. |
+
+## Compilation
+
+Prérequis : Go 1.27 ou plus récent. Pas de cgo ni de bibliothèque externe.
+
+Windows (PowerShell) :
+
+```powershell
+git clone <url-du-depot> vein-core
+cd vein-core
+go build -o bin\veiniumd.exe .\cmd\veiniumd
+go build -o bin\veinium-cli.exe .\cmd\veinium-cli
+go build -o bin\vein-mergesim.exe .\cmd\vein-mergesim
+go build -o bin\vein-loadtest.exe .\cmd\vein-loadtest
+```
+
+Linux / macOS :
+
+```sh
+git clone <url-du-depot> vein-core
+cd vein-core
+go build -o bin/veiniumd ./cmd/veiniumd
+go build -o bin/veinium-cli ./cmd/veinium-cli
+go build -o bin/vein-mergesim ./cmd/vein-mergesim
+go build -o bin/vein-loadtest ./cmd/vein-loadtest
+```
+
+Tests :
+
+```sh
+go test -p 1 ./...                                                  # tests unitaires
+go test -tags integration -timeout 30m ./tools/integration/         # test d'intégration regtest à 3 nœuds
+```
+
+Compilation reproductible des versions publiées (six plateformes : Windows, Linux et macOS en amd64 et arm64) :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\release.ps1 -Version 1.0.0 -VerifyReproducible   # Windows
+```
+
+```sh
+VERIFY=1 scripts/release.sh 1.0.0                                                               # Linux / macOS
+```
+
+Les sources sont extraites par `git archive` du commit : le même commit compilé avec la même version de Go donne
+les mêmes SHA-256 sur n'importe quelle machine. Comparez votre `SHA256SUMS` avec celui qui est publié.
+
+## Vérifier un téléchargement
+
+Chaque version publiée contient `SHA256SUMS` et `SHA256SUMS.sig`, une signature Ed25519 faite avec la clé de
+publication de Veinium. La clé publique est [RELEASE-SIGNING-KEY.pub](RELEASE-SIGNING-KEY.pub) (aussi sur
+veinium.org/dl/) :
+
+```
+-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAsEFaTc22LKYk+Sd252p3rQe3itNSY8Zq3M8T0GyG5n0=
+-----END PUBLIC KEY-----
+```
+
+Empreinte (SHA-256 de la clé publique DER) :
+`68D9 EB62 17F8 62AF A67F F2F6 1517 55E2 87B1 A5CC 6E60 B26A D72C 70A1 C979 6C3A`
+
+Avec OpenSSL 3 (Linux, macOS, Git Bash sous Windows), dans le dossier des fichiers téléchargés :
+
+```sh
+openssl pkey -pubin -in RELEASE-SIGNING-KEY.pub -outform DER | sha256sum     # doit afficher l'empreinte ci-dessus
+openssl pkeyutl -verify -pubin -inkey RELEASE-SIGNING-KEY.pub -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig
+sha256sum --ignore-missing -c SHA256SUMS                                     # macOS : shasum -a 256 --ignore-missing -c
+```
+
+Avec Go, depuis un clone de ce dépôt (vérifie la signature et les fichiers listés dans `SHA256SUMS`) :
+
+```sh
+go run ./tools/sign verify -pub RELEASE-SIGNING-KEY.pub -in /chemin/vers/SHA256SUMS -checkfiles
+```
+
+PowerShell, empreinte d'un fichier : `Get-FileHash .\veinium-<version>-windows-amd64.zip -Algorithm SHA256`.
+Ne faites confiance qu'à la clé dont l'empreinte correspond à celle ci-dessus (README, site et annonce
+BitcoinTalk). Les binaires macOS ne sont pas notarisés : après vérification, lancez une fois
+`xattr -d com.apple.quarantine veiniumd veinium-cli`.
+
+## Lancer un nœud
+
+```sh
+bin/veiniumd -testnet -datadir ./data/testnet           # testnet : P2P 17740, RPC 17741 (127.0.0.1)
+bin/veiniumd -regtest -datadir ./data/regtest           # regtest local : P2P 27740, RPC 27741
+bin/veinium-cli -testnet -datadir ./data/testnet getblockchaininfo
+```
+
+| réseau | port P2P | port RPC | préfixe d'adresse | magic |
+|---|---|---|---|---|
+| mainnet (pas encore lancé) | 7740 | 7741 | `V…` (version 0x46) | `f7 56 4e 4d` |
+| testnet | 17740 | 17741 | `t…` (version 0x7f) | `f7 76 6e 33` |
+| regtest | 27740 | 27741 | `t…` (version 0x7f) | `f7 72 6e 6d` |
+
+Options utiles (`veiniumd -h` les liste toutes) : `-datadir`, `-port`, `-rpcport`, `-rpcuser`/`-rpcpassword`
+(sans eux, le nœud écrit un fichier cookie `<datadir>/.cookie` que `veinium-cli` lit), `-addnode`, `-connect`,
+`-listen=false`, `-nowallet`, `-gbtalgo`.
+
+Le RPC écoute sur 127.0.0.1 par défaut. Ne l'exposez pas sur Internet.
+
+## Portefeuille de bureau (Veinium Wallet)
+
+`veinium-wallet` sert son interface (français / anglais) sur 127.0.0.1 (port aléatoire, lien de lancement à
+usage unique, jeton de session vérifié à chaque requête, CSP stricte, aucune ressource externe) et l'ouvre dans le
+navigateur. Il pilote `veiniumd` en JSON-RPC avec le cookie du nœud, et peut lancer `veiniumd` lui-même
+(« Lancer un nœud pour moi ») s'il le trouve à côté de son exécutable.
+
+```powershell
+go build -ldflags "-s -w -H windowsgui" -o bin\veinium-wallet.exe .\cmd\veinium-wallet   # sans fenêtre console
+bin\veinium-wallet.exe -testnet            # -regtest, -datadir, -rpcport, -runnode, -walletdir, -nobrowser
+```
+
+Le logo est généré depuis le visuel officiel par `go run ./tools/walletlogo -in <logo> -out walletui/web/static
+-syso cmd/veinium-wallet/rsrc_windows_amd64.syso` (icône Windows incluse).
+
+## Testnet local à 3 nœuds en une commande
+
+Les scripts compilent les binaires, démarrent 3 nœuds regtest sur 127.0.0.1, les connectent, minent tous les
+algos en fusionné avec le simulateur, lancent les tests de charge, écrivent un rapport markdown puis arrêtent
+**uniquement** les processus qu'ils ont démarrés.
+
+```powershell
+# Windows
+powershell -ExecutionPolicy Bypass -File scripts\testnet-local.ps1 -Minutes 3 -Fresh `
+  -DataRoot .\data -ReportDir .\reports
+```
+
+```sh
+# Linux / Git Bash
+NETWORK=regtest MINUTES=3 FRESH=1 DATA_ROOT=./data REPORT_DIR=./reports scripts/testnet-local.sh
+```
+
+Par défaut, chaque nœud est limité par `GOMEMLIMIT=400MiB` et `GOMAXPROCS=2`.
+
+## Aperçu du RPC
+
+JSON-RPC 1.0 et 2.0 en HTTP POST avec authentification basic. Les noms de méthodes suivent Bitcoin Core quand
+ils existent. La référence complète est dans [node/rpc/README.md](node/rpc/README.md).
+
+| domaine | méthodes |
+|---|---|
+| chaîne | `getblockchaininfo`, `getblockcount`, `getbestblockhash`, `getblockhash`, `getblock`, `getblockheader`, `getdifficulty [algo]` |
+| minage | `getmininginfo` (difficulté et prochaine récompense par algo), `createauxblock`, `submitauxblock`, `getauxblock`, `getblocktemplate`, `submitblock` |
+| portefeuille | `getnewaddress`, `getbalance`, `sendtoaddress`, `validateaddress`, `listunspent`, `getwalletinfo` |
+| tx / mempool | `getrawtransaction`, `sendrawtransaction`, `getmempoolinfo`, `getrawmempool` |
+| spécifique Veinium | `getfinality [hash]`, `getparentregistry [tag]`, `getparentalerts` |
+| réseau | `getnetworkinfo`, `getpeerinfo`, `getconnectioncount`, `addnode`, `stop` |
+
+## Minage fusionné (opérateurs de pool)
+
+Veinium utilise le même flux AuxPoW que Namecoin. Si votre logiciel de pool mine déjà Namecoin ou Dogecoin en
+fusionné, ajouter Veinium est une question de configuration.
+
+1. Lancez `veiniumd` avec un portefeuille ou une adresse de paiement et des identifiants RPC.
+2. Pour chaque job parent, appelez `createauxblock <adresse-de-paiement> <algo>` avec `algo` = `sha256d`,
+   `scrypt`, `kawpow`, `x11` ou `groestl` (puis les algos suivants une fois actifs). Vous obtenez `hash`, `chainid` (0x564E = 22094), `target`, `bits`, `height`,
+   `coinbasevalue` (ce que reçoit votre adresse) et `devfund` (la sortie du fonds de développement de 3 % déjà
+   placée par le nœud dans la coinbase).
+3. Placez l'engagement de minage fusionné dans le scriptSig de la coinbase parente :
+   `fa be 6d 6d` ‖ racine merkle aux (avec Veinium seul : le `hash` tel que renvoyé) ‖ merkleSize (u32 LE) ‖
+   merkleNonce (u32 LE). Avec plusieurs chaînes aux, l'emplacement de Veinium est donné par `getExpectedIndex` de
+   Namecoin avec le chain id 0x564E.
+4. Quand le hash PoW d'une share parente est inférieur ou égal à la `target` Veinium, appelez
+   `submitauxblock <hash> <auxpow-hex>`. La disposition AuxPoW Veinium (avec un tag de chaîne parente de 8 octets)
+   et la disposition Namecoin classique `CAuxPow` sont toutes deux acceptées. Avec la disposition Namecoin,
+   passez le tag parent (par exemple `LTC`) en troisième paramètre pour que le registre sache quelle chaîne a
+   porté le bloc.
+
+| algo | chaînes parentes | en-tête parent |
+|---|---|---|
+| sha256d | chaînes SHA256d de la famille Bitcoin | 80 octets |
+| scrypt | chaînes scrypt(1024,1,1,32) de la famille Litecoin | 80 octets |
+| kawpow | chaînes KawPow de la famille Ravencoin | en-tête 80 octets ‖ nHeight ‖ nNonce64 ‖ mixHash (124 octets) |
+| x11 | chaînes X11 de la famille Dash | 80 octets |
+| groestl | Groestlcoin | 80 octets |
+
+Le minage direct (solo, non fusionné) est possible pour sha256d, scrypt, x11 et groestl via `getblocktemplate` /
+`submitblock`. KawPow est uniquement en minage fusionné en v1.
+
+Vous pouvez tester votre intégration contre un nœud regtest local avec le simulateur :
+
+```sh
+bin/vein-mergesim -rpc http://127.0.0.1:27741 -rpcuser u -rpcpass p -algos sha256d,scrypt,kawpow,x11,groestl -duration 2m
+```
+
+## Organisation du dépôt
+
+| chemin | contenu |
+|---|---|
+| `pow/` | les 13 algorithmes de preuve de travail en Go pur (vecteurs officiels et vrais blocs des chaînes parentes) |
+| `core/types` | en-têtes, AuxPoW, transactions, blocs, sérialisation, arbres merkle |
+| `consensus/` | paramètres, LWMA, récompenses, poids de chaîne, finalité, validation AuxPoW, registre parent |
+| `node/` | stockage, ensemble UTXO, mempool, P2P, JSON-RPC, portefeuille, minage |
+| `cmd/` | `veiniumd`, `veinium-cli`, `vein-mergesim`, `vein-loadtest` |
+| `tools/` | simulateur de minage fusionné, testeur de charge, outils de cluster local, tests d'intégration |
+| `scripts/` | testnet local à 3 nœuds, compilation reproductible des versions, image Docker (PowerShell et bash) |
+| `docs/` | guides (nœud, minage) et références RPC / ligne de commande générées |
+
+## Licence
+
+MIT. Voir [LICENSE](LICENSE).

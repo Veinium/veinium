@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0a09">
+<title>{{.Title}} · Veinium Explorer</title>
+<link rel="icon" href="/static/favicon.ico" sizes="48x48"><link rel="icon" href="/static/favicon-32.png" sizes="32x32" type="image/png"><link rel="icon" href="/static/favicon-16.png" sizes="16x16" type="image/png"><link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body data-page="{{.Nav}}">
+<header class="top">
+  <div class="wrap bar">
+    <a class="brand" href="/" aria-label="Veinium explorer home">
+      <img class="logo" src="/static/o4c-34.png" srcset="/static/o4c-34.png 1x, /static/o4c-68.png 2x, /static/o4c-102.png 3x" width="34" height="34" alt="">
+      <span class="brand-name">Veinium</span><span class="ticker">VNM</span>
+      {{if .Chain}}{{if ne .Chain "mainnet"}}<span class="net">{{.Chain}}</span>{{end}}{{end}}
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="/" {{if eq .Nav "home"}}class="on"{{end}}>Blocks</a>
+      <a href="/parents" {{if eq .Nav "parents"}}class="on"{{end}}>Parent chains{{if .DeepAlerts}}<span class="pill-alert" title="deep parent reorg alerts">{{.DeepAlerts}}</span>{{end}}</a>
+      <a href="/network" {{if eq .Nav "network"}}class="on"{{end}}>Network</a>
+      <a href="/api-docs" {{if eq .Nav "api"}}class="on"{{end}}>API</a>
+    </nav>
+    <form class="search" action="/search" method="get" role="search">
+      <input name="q" type="search" placeholder="Height, block hash, txid or address" aria-label="Search" maxlength="128" autocomplete="off" spellcheck="false">
+      <button type="submit" aria-label="Search"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4.5 4.5"/></svg></button>
+    </form>
+  </div>
+</header>
+<main class="wrap">
+{{template "content" .}}
+</main>
+<footer class="foot">
+  <div class="wrap foot-in">
+    <span>Veinium · merged-mined multi-algo proof of work</span>
+    <span class="algos-mini"><span class="dot algo-sha256d"></span>sha256d <span class="dot algo-scrypt"></span>scrypt <span class="dot algo-kawpow"></span>kawpow</span>
+    <span id="tip" data-tip="{{.Tip}}">indexed height {{num .Tip}}{{if not .Synced}} · syncing…{{end}}</span>
+  </div>
+</footer>
+</body>
+</html>

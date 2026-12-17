@@ -1,0 +1,74 @@
+{{define "content"}}{{with .Data}}
+<div class="page-head">
+  <div>
+    <span class="eyebrow">Block</span>
+    <h1 class="h1">#{{num .Height}} <span class="badge badge-lg {{algoclass .Algo}}">{{.Algo}}</span>
+      {{if .Final}}<span class="final final-lg" title="multi-hardware finality reached">final</span>{{end}}
+      {{if lt .Confirmations 0}}<span class="tag tag-alert">orphaned / side chain</span>{{end}}</h1>
+    <div class="hash-line"><span class="mono break" id="blockhash">{{.Hash}}</span><button class="copy" data-copy="{{.Hash}}" type="button" aria-label="Copy block hash">copy</button></div>
+  </div>
+  <nav class="pager" aria-label="Neighbour blocks">
+    {{if .Prev}}<a href="/block/{{.Prev}}" rel="prev">← #{{num (sub64 .Height 1)}}</a>{{end}}
+    {{if .Next}}<a href="/block/{{.Next}}" rel="next">#{{num (add64 .Height 1)}} →</a>{{end}}
+  </nav>
+</div>
+
+{{if .ParentAlert}}<div class="banner banner-alert">The parent block carrying this block was later replaced by a parent-chain reorganization (see <a href="/parents">Parent chains</a>).</div>{{end}}
+
+<section class="grid2">
+  <div class="card">
+    <h3>Overview</h3>
+    <dl class="rows">
+      <div><dt>Time</dt><dd><span data-ts="{{.Time}}">{{ago .Time}}</span> <span class="muted">· {{utc .Time}}</span></dd></div>
+      <div><dt>Confirmations</dt><dd>{{if ge .Confirmations 0}}{{num .Confirmations}}{{else}}—{{end}}</dd></div>
+      <div><dt>Finality</dt><dd>{{if .Final}}<span class="final">final</span> — cannot be reorganized{{else}}<span class="muted">not final yet</span>{{end}}</dd></div>
+      <div><dt>Algorithm</dt><dd><span class="badge {{algoclass .Algo}}">{{.Algo}}</span> <span class="chip">{{.Family}}</span></dd></div>
+      <div><dt>Difficulty</dt><dd>{{diff .Difficulty}} <span class="muted mono">bits {{.Bits}}</span></dd></div>
+      <div><dt>Transactions</dt><dd>{{.NTx}}</dd></div>
+      <div><dt>Size</dt><dd>{{num .Size}} bytes</dd></div>
+      <div><dt>Miner</dt><dd>{{if .Miner}}<a class="mono break" href="/address/{{.Miner}}">{{.Miner}}</a>{{else}}<span class="muted">—</span>{{end}}</dd></div>
+    </dl>
+  </div>
+  <div class="card">
+    <h3>Reward</h3>
+    <dl class="rows">
+      <div><dt>Coinbase total</dt><dd class="gold big">{{vnm .Reward}} VNM</dd></div>
+      <div><dt>Subsidy</dt><dd class="gold">{{vnm .Subsidy}} VNM</dd></div>
+      <div><dt>Fees</dt><dd class="gold">{{vnm .Fees}} VNM</dd></div>
+      {{if .DevFund}}<div><dt>Development fund 3 %</dt><dd class="gold">{{vnm .DevFund}} VNM <span class="muted">paid out of the subsidy; the miner keeps the rest and all fees</span></dd></div>{{end}}
+      <div><dt>Base subsidy</dt><dd>{{vnm .BaseSubsidy}} VNM</dd></div>
+      <div><dt>Auto-balancing</dt><dd><span class="mult {{if gt .Multiplier 1.0}}up{{else if lt .Multiplier 1.0}}down{{end}}">{{mult .Multiplier}}</span> <span class="muted">subsidy ÷ base, from this algo's share of the previous 360 blocks</span></dd></div>
+    </dl>
+    <h3 class="mt">Proof of work</h3>
+    {{if .Parent}}
+    <dl class="rows">
+      <div><dt>Mode</dt><dd><span class="chip">merged-mined (AuxPoW)</span></dd></div>
+      <div><dt>Parent chain</dt><dd><span class="tag">{{if .Parent.ParentChainTag}}{{.Parent.ParentChainTag}}{{else}}untagged{{end}}</span>{{if gt .Parent.ParentHeight 0}} at parent height {{num .Parent.ParentHeight}}{{end}}</dd></div>
+      <div><dt>Parent block</dt><dd class="mono break">{{.Parent.ParentHash}}</dd></div>
+      <div><dt>Parent prev</dt><dd class="mono break muted">{{.Parent.ParentPrevHash}}</dd></div>
+      <div><dt>Merkle branches</dt><dd>coinbase {{.Parent.CBBranchLen}} · chain {{.Parent.ChainBranchLen}} (index {{.Parent.ChainIndex}})</dd></div>
+    </dl>
+    {{else}}
+    <dl class="rows">
+      <div><dt>Mode</dt><dd><span class="chip">direct</span> nonce {{.Nonce}}</dd></div>
+    </dl>
+    {{end}}
+  </div>
+</section>
+
+<section class="card">
+  <details>
+    <summary>Header details</summary>
+    <dl class="rows">
+      <div><dt>Version</dt><dd class="mono">{{.Version}}</dd></div>
+      <div><dt>Merkle root</dt><dd class="mono break">{{.MerkleRoot}}</dd></div>
+      <div><dt>Chain weight</dt><dd class="mono break">{{.ChainWork}}</dd></div>
+      <div><dt>Median time</dt><dd>{{utc .MedianTime}}</dd></div>
+    </dl>
+  </details>
+</section>
+
+<h2 class="h2">Transactions <span class="h2-sub">{{.NTx}}</span></h2>
+{{range .Txs}}{{template "txcard" .}}{{end}}
+<p class="muted small"><a href="/api/block/{{.Hash}}">JSON</a></p>
+{{end}}{{end}}

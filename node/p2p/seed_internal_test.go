@@ -1,0 +1,58 @@
+package p2p
+
+import (
+	"testing"
+
+	"vein/consensus"
+	"vein/node/internal/testutil"
+	"vein/node/mempool"
+)
+
+func TestDNSSeeding(t *testing.T) {
+	clk := testutil.NewClock()
+	c := testutil.OpenChain(t, t.TempDir(), clk)
+	defer c.Close()
+	p := consensus.RegTestParams()
+	old := DNSSeeds[p.Name]
+	DNSSeeds[p.Name] = []string{"seed.invalid"}
+	defer func() { DNSSeeds[p.Name] = old }()
+	s := New(Config{Params: p, Log: testutil.Logger(t)}, c, mempool.New(c))
+	asked := ""
+	s.lookupHost = func(h string) ([]string, error) { asked = h; return []string{"10.0.0.7", "bogus", "10.0.0.8"}, nil }
+	s.seed()
+	if asked != "seed.invalid" || s.AddrCount() != 2 {
+		t.Fatalf("dns seeding: asked %q, %d addresses", asked, s.AddrCount())
+	}
+	// Not repeated while the book is non-empty.
+	asked = ""
+	s.lastSeed = s.lastSeed.Add(-2 * seedRetry)
+	s.seed()
+	if asked != "" {
+		t.Fatal("seeded again with a non-empty book")
+	}
+	// NoDNSSeed.
+	s2 := New(Config{Params: p, Log: testutil.Logger(t), NoDNSSeed: true}, c, nil)
+	s2.lookupHost = func(string) ([]string, error) { t.Fatal("lookup with NoDNSSeed"); return nil, nil }
+	s2.seed()
+}
+
+func TestAddrBookBounds(t *testing.T) {
+	clk := testutil.NewClock()
+	c := testutil.OpenChain(t, t.TempDir(), clk)
+	defer c.Close()
+	s := New(Config{Params: consensus.RegTestParams(), Log: testutil.Logger(t)}, c, nil)
+	var as []NetAddr
+	for i := 0; i < maxAddrBook+50; i++ {
+		as = append(as, NetAddr{Time: uint32(1_700_000_000 + i), IP: []byte{10, byte(i >> 16), byte(i >> 8), byte(i)}, Port: 1})
+	}
+	s.addAddrs(as)
+	if s.AddrCount() != maxAddrBook {
+		t.Fatalf("book size %d", s.AddrCount())
+	}
+	if _, ok := s.addrs["10.0.0.0:1"]; ok {
+		t.Fatal("oldest address not evicted")
+	}
+	if fresh := s.addAddrs([]NetAddr{{IP: []byte{0, 0, 0, 0}, Port: 5}, {IP: []byte{10, 0, 0, 200}, Port: 0}}); len(fresh) != 0 {
+		t.Fatal("unroutable addresses accepted")
+	}
+}

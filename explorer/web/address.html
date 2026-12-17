@@ -1,0 +1,53 @@
+{{define "content"}}{{with .Data}}
+<div class="page-head">
+  <div>
+    <span class="eyebrow">Address · {{.Network}}</span>
+    <h1 class="h1 mono break addr-title" id="address">{{.Address}}</h1>
+    <button class="copy" data-copy="{{.Address}}" type="button" aria-label="Copy address">copy</button>
+  </div>
+</div>
+<section class="grid-addr">
+  <div class="card">
+    <dl class="rows">
+      <div><dt>Balance</dt><dd class="gold big" id="balance">{{vnm .Balance}} VNM</dd></div>
+      <div><dt>Total received</dt><dd class="gold">{{vnm .Received}} VNM</dd></div>
+      <div><dt>Total sent</dt><dd class="gold">{{vnm .Sent}} VNM</dd></div>
+      <div><dt>Transactions</dt><dd>{{num .TxCount}}</dd></div>
+      <div><dt>Unspent outputs</dt><dd>{{num .UTXOs}}</dd></div>
+    </dl>
+    <p class="muted small">Balance includes immature coinbase outputs (spendable after 100 confirmations).</p>
+  </div>
+  <div class="card qr-card">
+    <img class="qr" src="/qr/{{.Address}}" width="200" height="200" alt="QR code of this address">
+    <span class="muted small">scan to pay</span>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head"><h3>History</h3><span class="muted">newest first</span></div>
+  <div class="tbl">
+  <table>
+    <thead><tr><th>Transaction</th><th>Block</th><th class="hide-sm">Age</th><th class="r">Amount</th></tr></thead>
+    <tbody>
+    {{range .History}}
+      <tr>
+        <td><a class="mono" href="/tx/{{.TxID}}">{{short .TxID}}</a></td>
+        <td><a href="/block/{{.Height}}">#{{num .Height}}</a></td>
+        <td class="hide-sm muted" data-ts="{{.Time}}">{{ago .Time}}</td>
+        <td class="r mono {{if pos .Delta}}in{{else}}out{{end}}">{{if pos .Delta}}+{{end}}{{vnm .Delta}}</td>
+      </tr>
+    {{else}}
+      <tr><td colspan="4" class="muted">No transaction seen for this address.</td></tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{if gt .Pages 1}}{{$cur := .Page}}{{$addr := .Address}}
+  <nav class="pagination" aria-label="History pages">
+    {{range pages .Page .Pages}}<a href="/address/{{$addr}}?page={{.}}" {{if eq . $cur}}class="on" aria-current="page"{{end}}>{{.}}</a>{{end}}
+    <span class="muted">of {{.Pages}}</span>
+  </nav>
+  {{end}}
+</section>
+<p class="muted small"><a href="/api/address/{{.Address}}">JSON</a></p>
+{{end}}{{end}}

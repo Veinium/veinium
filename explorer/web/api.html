@@ -1,0 +1,14 @@
+{{define "content"}}
+<div class="page-head"><div><span class="eyebrow">For pools, wallets and listings</span><h1 class="h1">JSON API</h1>
+<p class="lead">Read-only except transaction broadcast, CORS-enabled for GET, rate-limited per IP. Amounts are given both as exact decimal strings in VNM (8 decimals) and as integer satoshis (<span class="mono">…sat</span> fields; 1 VNM = 100,000,000 sat). The light-wallet endpoints (utxo, fee, wallet/sync, tx/broadcast) give integer satoshis in <span class="mono">value</span>, <span class="mono">feerate</span> and balance fields. POST endpoints accept same-origin requests and the explorer's configured wallet origins only.</p></div></div>
+<section class="card">
+  <div class="tbl">
+  <table>
+    <thead><tr><th>Endpoint</th><th>Description</th></tr></thead>
+    <tbody>
+    {{range .Data}}<tr><td class="mono nowrap">{{.Path}}</td><td>{{.Desc}}</td></tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{end}}

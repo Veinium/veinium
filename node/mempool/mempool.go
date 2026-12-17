@@ -1,0 +1,569 @@
+// Package mempool holds unconfirmed transactions: standardness and fee policy (min relay fee 1000 sat/kB),
+// double-spend protection, size-bounded eviction by feerate, and feerate-ordered block template selection.
+package mempool
+
+import (
+	"errors"
+	"fmt"
+	"sort"
+	"sync"
+	"time"
+
+	"vein/consensus"
+	"vein/core/types"
+	"vein/node/store"
+)
+
+// Policy defaults.
+const (
+	DefaultMinRelayFee = 1000     // sat per 1000 bytes
+	DefaultMaxBytes    = 64 << 20 // total serialized size
+	MaxStandardTxSize  = 100_000
+	DustLimit          = 546
+	DefaultExpiry      = 72 * time.Hour
+
+	// Orphan transactions (parents unknown): bounded pool, expiry.
+	DefaultMaxOrphans = 100
+	OrphanExpiry      = 20 * time.Minute
+	MaxOrphanTxSize   = MaxStandardTxSize
+)
+
+var (
+	ErrDuplicate   = errors.New("txn-already-in-mempool")
+	ErrConflict    = errors.New("txn-mempool-conflict")
+	ErrMissing     = errors.New("missing-inputs")
+	ErrInChain     = errors.New("txn-already-known")
+	ErrLowFee      = errors.New("min relay fee not met")
+	ErrNonStandard = errors.New("non-standard")
+	ErrFull        = errors.New("mempool full")
+	ErrOrphanTx    = errors.New("orphan transaction (missing parents)")
+)
+
+// ChainView is what the mempool needs from the chain.
+type ChainView interface {
+	Utxo() *store.UtxoSet
+	Height() int64
+	Params() *consensus.Params
+}
+
+// TxDesc is a pooled transaction.
+type TxDesc struct {
+	Tx      *types.Tx
+	ID      types.Hash
+	Fee     int64
+	Size    int
+	Added   time.Time
+	parents []types.Hash // in-pool parents
+}
+
+// FeeRate in sat per 1000 bytes.
+func (d *TxDesc) FeeRate() int64 { return d.Fee * 1000 / int64(d.Size) }
+
+// Mempool is safe for concurrent use.
+type Mempool struct {
+	mu          sync.RWMutex
+	chain       ChainView
+	pool        map[types.Hash]*TxDesc
+	spends      map[types.OutPoint]types.Hash
+	bytes       int
+	MinRelayFee int64
+	MaxBytes    int
+	Expiry      time.Duration
+	// OnAccept is called (outside the lock) for every newly accepted transaction (relay hook).
+	OnAccept func(tx *types.Tx)
+
+	omu        sync.Mutex
+	orphans    map[types.Hash]*orphan
+	orphByPrev map[types.Hash]map[types.Hash]struct{} // missing parent txid -> orphan txids
+	MaxOrphans int
+}
+
+type orphan struct {
+	tx      *types.Tx
+	id      types.Hash
+	peer    uint64
+	expires time.Time
+}
+
+func New(c ChainView) *Mempool {
+	return &Mempool{chain: c, pool: map[types.Hash]*TxDesc{}, spends: map[types.OutPoint]types.Hash{},
+		MinRelayFee: DefaultMinRelayFee, MaxBytes: DefaultMaxBytes, Expiry: DefaultExpiry,
+		orphans: map[types.Hash]*orphan{}, orphByPrev: map[types.Hash]map[types.Hash]struct{}{}, MaxOrphans: DefaultMaxOrphans}
+}
+
+// IsP2PKH reports whether script is a standard pay-to-pubkey-hash script.
+func IsP2PKH(s []byte) bool {
+	return len(s) == 25 && s[0] == 0x76 && s[1] == 0xa9 && s[2] == 0x14 && s[23] == 0x88 && s[24] == 0xac
+}
+
+// Accept validates tx against policy and the UTXO set and adds it to the pool. Orphans waiting for tx are then
+// retried.
+func (m *Mempool) Accept(tx *types.Tx) (*TxDesc, error) {
+	d, err := m.accept(tx)
+	if err == nil {
+		if m.OnAccept != nil {
+			m.OnAccept(tx)
+		}
+		m.resolveOrphans(d.ID)
+	}
+	return d, err
+}
+
+// ProcessTx is Accept for transactions received from peer: a transaction whose parents are unknown is kept in
+// the orphan pool and ErrOrphanTx is returned with the missing parent txids.
+func (m *Mempool) ProcessTx(tx *types.Tx, peer uint64) ([]types.Hash, error) {
+	_, err := m.Accept(tx)
+	if !errors.Is(err, ErrMissing) {
+		return nil, err
+	}
+	missing := m.missingParents(tx)
+	if len(missing) == 0 || !m.AddOrphan(tx, peer) {
+		return nil, err
+	}
+	return missing, ErrOrphanTx
+}
+
+func (m *Mempool) missingParents(tx *types.Tx) []types.Hash {
+	utxo := m.chain.Utxo()
+	seen := map[types.Hash]bool{}
+	var out []types.Hash
+	for _, in := range tx.Inputs {
+		id := in.Prev.TxID
+		if seen[id] || m.Has(id) {
+			continue
+		}
+		if _, ok := utxo.Get(in.Prev); ok {
+			continue
+		}
+		seen[id] = true
+		out = append(out, id)
+	}
+	return out
+}
+
+// AddOrphan stores tx until its parents arrive (bounded: expired orphans are dropped first, then the entry
+// expiring soonest). Returns false if tx is too large or already known.
+func (m *Mempool) AddOrphan(tx *types.Tx, peer uint64) bool {
+	if len(tx.Bytes()) > MaxOrphanTxSize || tx.IsCoinbase() {
+		return false
+	}
+	id := tx.TxID()
+	m.omu.Lock()
+	defer m.omu.Unlock()
+	if _, ok := m.orphans[id]; ok {
+		return false
+	}
+	m.expireOrphansLocked(time.Now())
+	for len(m.orphans) >= max(m.MaxOrphans, 1) {
+		var victim *orphan
+		for _, o := range m.orphans {
+			if victim == nil || o.expires.Before(victim.expires) {
+				victim = o
+			}
+		}
+		m.removeOrphanLocked(victim.id)
+	}
+	o := &orphan{tx: tx, id: id, peer: peer, expires: time.Now().Add(OrphanExpiry)}
+	m.orphans[id] = o
+	for _, in := range tx.Inputs {
+		set := m.orphByPrev[in.Prev.TxID]
+		if set == nil {
+			set = map[types.Hash]struct{}{}
+			m.orphByPrev[in.Prev.TxID] = set
+		}
+		set[id] = struct{}{}
+	}
+	return true
+}
+
+func (m *Mempool) removeOrphanLocked(id types.Hash) *orphan {
+	o := m.orphans[id]
+	if o == nil {
+		return nil
+	}
+	delete(m.orphans, id)
+	for _, in := range o.tx.Inputs {
+		if set := m.orphByPrev[in.Prev.TxID]; set != nil {
+			delete(set, id)
+			if len(set) == 0 {
+				delete(m.orphByPrev, in.Prev.TxID)
+			}
+		}
+	}
+	return o
+}
+
+func (m *Mempool) expireOrphansLocked(now time.Time) int {
+	n := 0
+	for id, o := range m.orphans {
+		if now.After(o.expires) {
+			m.removeOrphanLocked(id)
+			n++
+		}
+	}
+	return n
+}
+
+// HaveOrphan reports whether id is in the orphan pool.
+func (m *Mempool) HaveOrphan(id types.Hash) bool {
+	m.omu.Lock()
+	defer m.omu.Unlock()
+	_, ok := m.orphans[id]
+	return ok
+}
+
+// OrphanCount returns the size of the orphan pool.
+func (m *Mempool) OrphanCount() int {
+	m.omu.Lock()
+	defer m.omu.Unlock()
+	return len(m.orphans)
+}
+
+// RemoveOrphansFrom drops the orphans relayed by peer (called when it disconnects).
+func (m *Mempool) RemoveOrphansFrom(peer uint64) {
+	m.omu.Lock()
+	defer m.omu.Unlock()
+	for id, o := range m.orphans {
+		if o.peer == peer {
+			m.removeOrphanLocked(id)
+		}
+	}
+}
+
+// resolveOrphans retries the orphans spending outputs of parent (and, recursively, of what they unlock).
+func (m *Mempool) resolveOrphans(parent types.Hash) {
+	queue := []types.Hash{parent}
+	for len(queue) > 0 {
+		p := queue[0]
+		queue = queue[1:]
+		m.omu.Lock()
+		var kids []*orphan
+		for id := range m.orphByPrev[p] {
+			kids = append(kids, m.removeOrphanLocked(id))
+		}
+		m.omu.Unlock()
+		for _, o := range kids {
+			if o == nil {
+				continue
+			}
+			d, err := m.accept(o.tx)
+			switch {
+			case err == nil:
+				if m.OnAccept != nil {
+					m.OnAccept(o.tx)
+				}
+				queue = append(queue, d.ID)
+			case errors.Is(err, ErrMissing):
+				m.AddOrphan(o.tx, o.peer) // still waiting for another parent
+			}
+		}
+	}
+}
+
+func (m *Mempool) accept(tx *types.Tx) (*TxDesc, error) {
+	id := tx.TxID()
+	size := len(tx.Bytes())
+	if tx.IsCoinbase() {
+		return nil, fmt.Errorf("%w: coinbase", ErrNonStandard)
+	}
+	if size > MaxStandardTxSize {
+		return nil, fmt.Errorf("%w: tx-size", ErrNonStandard)
+	}
+	if err := consensus.CheckTxSanity(tx); err != nil {
+		return nil, err
+	}
+	if tx.Version < 1 || tx.Version > 2 {
+		return nil, fmt.Errorf("%w: version", ErrNonStandard)
+	}
+	for _, o := range tx.Outputs {
+		if !IsP2PKH(o.ScriptPubKey) {
+			return nil, fmt.Errorf("%w: scriptpubkey", ErrNonStandard)
+		}
+		if o.Value < DustLimit {
+			return nil, fmt.Errorf("%w: dust", ErrNonStandard)
+		}
+	}
+	p := m.chain.Params()
+	nextHeight := m.chain.Height() + 1
+	utxo := m.chain.Utxo()
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.pool[id]; ok {
+		return nil, ErrDuplicate
+	}
+	if _, ok := utxo.Get(types.OutPoint{TxID: id, Index: 0}); ok {
+		return nil, ErrInChain
+	}
+	var in int64
+	var parents []types.Hash
+	for i, txin := range tx.Inputs {
+		if other, ok := m.spends[txin.Prev]; ok {
+			return nil, fmt.Errorf("%w: input %d already spent by %s", ErrConflict, i, other)
+		}
+		var script []byte
+		var value int64
+		if pd, ok := m.pool[txin.Prev.TxID]; ok {
+			if int(txin.Prev.Index) >= len(pd.Tx.Outputs) {
+				return nil, fmt.Errorf("%w: bad output index", ErrMissing)
+			}
+			o := pd.Tx.Outputs[txin.Prev.Index]
+			script, value = o.ScriptPubKey, o.Value
+			parents = append(parents, pd.ID)
+		} else {
+			e, ok := utxo.Get(txin.Prev)
+			if !ok {
+				return nil, ErrMissing
+			}
+			if e.Coinbase && nextHeight-e.Height < int64(p.CoinbaseMaturity) {
+				return nil, errors.New("bad-txns-premature-spend-of-coinbase")
+			}
+			script, value = e.Script, e.Value
+		}
+		if !IsP2PKH(script) {
+			return nil, fmt.Errorf("%w: input %d spends non-P2PKH output", ErrNonStandard, i)
+		}
+		if err := consensus.VerifyP2PKH(tx, i, script); err != nil {
+			return nil, fmt.Errorf("mandatory-script-verify-flag-failed: input %d: %v", i, err)
+		}
+		in += value
+	}
+	var out int64
+	for _, o := range tx.Outputs {
+		out += o.Value
+	}
+	if out > in {
+		return nil, errors.New("bad-txns-in-belowout")
+	}
+	fee := in - out
+	if fee*1000 < m.MinRelayFee*int64(size) {
+		return nil, fmt.Errorf("%w: fee %d for %d bytes (min %d sat/kB)", ErrLowFee, fee, size, m.MinRelayFee)
+	}
+	d := &TxDesc{Tx: tx, ID: id, Fee: fee, Size: size, Added: time.Now(), parents: parents}
+	m.add(d)
+	if m.bytes > m.MaxBytes {
+		m.evict()
+		if _, ok := m.pool[id]; !ok {
+			return nil, ErrFull
+		}
+	}
+	return d, nil
+}
+
+func (m *Mempool) add(d *TxDesc) {
+	m.pool[d.ID] = d
+	for _, in := range d.Tx.Inputs {
+		m.spends[in.Prev] = d.ID
+	}
+	m.bytes += d.Size
+}
+
+// removeLocked removes a tx and (if withDescendants) everything spending its outputs.
+func (m *Mempool) removeLocked(id types.Hash, withDescendants bool) {
+	d, ok := m.pool[id]
+	if !ok {
+		return
+	}
+	delete(m.pool, id)
+	m.bytes -= d.Size
+	for _, in := range d.Tx.Inputs {
+		if m.spends[in.Prev] == id {
+			delete(m.spends, in.Prev)
+		}
+	}
+	if withDescendants {
+		for i := range d.Tx.Outputs {
+			if child, ok := m.spends[types.OutPoint{TxID: id, Index: uint32(i)}]; ok {
+				m.removeLocked(child, true)
+			}
+		}
+	}
+}
+
+// evict removes lowest-feerate transactions (with descendants) until under MaxBytes.
+func (m *Mempool) evict() {
+	for m.bytes > m.MaxBytes && len(m.pool) > 0 {
+		var worst *TxDesc
+		for _, d := range m.pool {
+			if worst == nil || d.FeeRate() < worst.FeeRate() {
+				worst = d
+			}
+		}
+		m.removeLocked(worst.ID, true)
+	}
+}
+
+// Remove drops a transaction and its descendants.
+func (m *Mempool) Remove(id types.Hash) {
+	m.mu.Lock()
+	m.removeLocked(id, true)
+	m.mu.Unlock()
+}
+
+// Expire drops transactions older than Expiry.
+func (m *Mempool) Expire() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := 0
+	for id, d := range m.pool {
+		if time.Since(d.Added) > m.Expiry {
+			m.removeLocked(id, true)
+			n++
+		}
+	}
+	m.omu.Lock()
+	n += m.expireOrphansLocked(time.Now())
+	m.omu.Unlock()
+	return n
+}
+
+// BlockConnected removes confirmed and conflicting transactions.
+func (m *Mempool) BlockConnected(b *types.Block, idx *consensus.BlockIndex) {
+	m.blockConnected(b)
+	// Orphans whose parents were just confirmed.
+	for _, tx := range b.Txs {
+		m.omu.Lock()
+		_, waiting := m.orphByPrev[tx.TxID()]
+		m.omu.Unlock()
+		if waiting {
+			m.resolveOrphans(tx.TxID())
+		}
+	}
+}
+
+func (m *Mempool) blockConnected(b *types.Block) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, tx := range b.Txs {
+		id := tx.TxID()
+		if _, ok := m.pool[id]; ok {
+			m.removeLocked(id, false)
+		}
+		if tx.IsCoinbase() {
+			continue
+		}
+		for _, in := range tx.Inputs {
+			if other, ok := m.spends[in.Prev]; ok { // conflict: double spend confirmed in the block
+				m.removeLocked(other, true)
+			}
+		}
+	}
+	// Recompute in-pool parent links (parents may have been confirmed).
+	for _, d := range m.pool {
+		ps := d.parents[:0]
+		for _, p := range d.parents {
+			if _, ok := m.pool[p]; ok {
+				ps = append(ps, p)
+			}
+		}
+		d.parents = ps
+	}
+}
+
+// BlockDisconnected returns the block's transactions to the pool when still valid.
+func (m *Mempool) BlockDisconnected(b *types.Block, _ *consensus.BlockIndex) {
+	for _, tx := range b.Txs[1:] {
+		m.accept(tx)
+	}
+}
+
+// Has reports whether a tx is pooled.
+func (m *Mempool) Has(id types.Hash) bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	_, ok := m.pool[id]
+	return ok
+}
+
+// Get returns a pooled tx.
+func (m *Mempool) Get(id types.Hash) *types.Tx {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if d, ok := m.pool[id]; ok {
+		return d.Tx
+	}
+	return nil
+}
+
+// Desc returns a copy of the descriptor of a pooled tx (nil if absent).
+func (m *Mempool) Desc(id types.Hash) *TxDesc {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if d, ok := m.pool[id]; ok {
+		cp := *d
+		return &cp
+	}
+	return nil
+}
+
+// IsSpent reports whether a pooled tx spends op.
+func (m *Mempool) IsSpent(op types.OutPoint) bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	_, ok := m.spends[op]
+	return ok
+}
+
+// Txs returns all pooled descriptors.
+func (m *Mempool) Txs() []*TxDesc {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := make([]*TxDesc, 0, len(m.pool))
+	for _, d := range m.pool {
+		out = append(out, d)
+	}
+	return out
+}
+
+// Info returns (count, bytes).
+func (m *Mempool) Info() (int, int) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return len(m.pool), m.bytes
+}
+
+// SelectForBlock returns transactions ordered by feerate (parents always before children) totalling at most
+// maxBytes, and the sum of their fees.
+func (m *Mempool) SelectForBlock(maxBytes int) ([]*types.Tx, int64) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	cands := make([]*TxDesc, 0, len(m.pool))
+	for _, d := range m.pool {
+		cands = append(cands, d)
+	}
+	sort.Slice(cands, func(i, j int) bool {
+		ri, rj := cands[i].FeeRate(), cands[j].FeeRate()
+		if ri != rj {
+			return ri > rj
+		}
+		return cands[i].Added.Before(cands[j].Added)
+	})
+	included := map[types.Hash]bool{}
+	var txs []*types.Tx
+	var fees int64
+	size := 0
+	for progress := true; progress; {
+		progress = false
+		for _, d := range cands {
+			if included[d.ID] || size+d.Size > maxBytes {
+				continue
+			}
+			ok := true
+			for _, p := range d.parents {
+				if !included[p] {
+					ok = false
+					break
+				}
+			}
+			if !ok {
+				continue
+			}
+			included[d.ID] = true
+			txs = append(txs, d.Tx)
+			fees += d.Fee
+			size += d.Size
+			progress = true
+		}
+	}
+	return txs, fees
+}

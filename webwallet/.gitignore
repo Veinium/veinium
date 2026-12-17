@@ -1,0 +1,3 @@
+# build outputs of `go run ./webwallet/build`
+/static/wallet.wasm
+/static/js/wasm_exec.js

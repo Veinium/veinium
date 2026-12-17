@@ -1,0 +1,59 @@
+name: Bug report
+description: Something in veiniumd, veinium-cli, veinium-explorer or veinium-wallet does not work as documented.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug.
+        **Security issues (consensus, P2P, wallet, anything exploitable) must NOT be reported here.**
+        Follow SECURITY.md instead.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `veiniumd -version` (or the release file name).
+      placeholder: veiniumd 1.0.0 (go1.27.0 linux/amd64)
+    validations:
+      required: true
+  - type: dropdown
+    id: network
+    attributes:
+      label: Network
+      options: [mainnet, testnet, regtest]
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options: [veiniumd (node), veinium-cli, veinium-explorer, veinium-wallet, merged mining / pool integration, Docker, build / release scripts, documentation]
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: Windows 11 x64, Ubuntu 24.04 arm64, macOS 15 ...
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. veiniumd -testnet ...
+        2. veinium-cli -testnet ...
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant lines of `<datadir>/debug.log`. Remove RPC passwords, cookies and wallet data first.
+      render: text

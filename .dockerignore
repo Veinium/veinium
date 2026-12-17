@@ -1,0 +1,12 @@
+.git
+.github
+bin
+data
+dist
+reports
+secrets
+*.exe
+*.key
+*.pem
+.env
+.env.*

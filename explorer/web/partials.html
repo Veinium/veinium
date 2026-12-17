@@ -1,0 +1,18 @@
+{{define "txcard"}}
+<article class="card tx">
+  <div class="tx-head">
+    <a class="mono break" href="/tx/{{.TxID}}">{{.TxID}}</a>
+    {{if .Coinbase}}<span class="chip chip-gold">coinbase</span>{{else}}<span class="muted">fee <span class="gold">{{vnm .Fee}}</span> VNM</span>{{end}}
+  </div>
+  <div class="io">
+    <ul class="ins">
+      {{if .Coinbase}}<li class="muted">newly minted coins</li>{{end}}
+      {{range .Ins}}<li>{{if .Address}}<a class="mono addr" href="/address/{{.Address}}">{{.Address}}</a>{{else}}<a class="mono muted" href="/tx/{{.TxID}}">{{short .TxID}}:{{.N}}</a>{{end}}{{if .Known}}<span class="gold amt">{{vnm .Value}}</span>{{end}}</li>{{end}}
+    </ul>
+    <span class="arrow" aria-hidden="true">→</span>
+    <ul class="outs">
+      {{range .Outs}}<li{{if .DevFund}} class="fund"{{end}}>{{if .DevFund}}<span class="fund-tag"><span class="chip chip-gold" title="Protocol development fund: 3 % of the block subsidy, required by consensus">Development fund 3 %</span></span>{{end}}{{if .Address}}<a class="mono addr" href="/address/{{.Address}}">{{.Address}}</a>{{else}}<span class="muted">{{if .Type}}{{.Type}}{{else}}non-standard{{end}}</span>{{end}}<span class="gold amt">{{vnm .Value}}</span></li>{{end}}
+    </ul>
+  </div>
+</article>
+{{end}}

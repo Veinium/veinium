@@ -1,0 +1,64 @@
+{{define "content"}}{{with .Data}}
+<div class="page-head">
+  <div>
+    <span class="eyebrow">Merged-mining registry</span>
+    <h1 class="h1">Parent chains</h1>
+    <p class="lead">Every merged-mined Veinium block records the parent chain that carried it (tag, parent block, parent height). When two different parent blocks show up at the same parent height, the parent chain was reorganized — Veinium sees it and raises an alert. Alerts of depth 3 or more are <strong>deep</strong>: a possible 51 % attack on that parent chain. Observation only: it does not change Veinium consensus.</p>
+  </div>
+</div>
+
+<section class="hero hero-3">
+  <div class="stat"><span class="label">Parent chains seen</span><span class="value">{{len .Tags}}</span></div>
+  <div class="stat"><span class="label">Registry entries</span><span class="value">{{num .Entries}}</span></div>
+  <div class="stat {{if .Deep}}stat-alert{{end}}"><span class="label">Reorg alerts</span><span class="value">{{len .Alerts}}</span><span class="sub">{{.Deep}} deep</span></div>
+</section>
+
+<section class="card">
+  <div class="card-head"><h3>Alerts</h3><a class="muted" href="/api/parents">JSON</a></div>
+  {{if .Alerts}}
+  <div class="tbl">
+  <table>
+    <thead><tr><th>Parent</th><th>Parent height</th><th>Depth</th><th>Replaced block</th><th class="hide-sm">New block</th></tr></thead>
+    <tbody>
+    {{range .Alerts}}
+      <tr class="{{if .Deep}}row-alert{{end}}">
+        <td><span class="tag {{if .Deep}}tag-alert{{end}}">{{.Tag}}</span></td>
+        <td class="mono">{{num .ParentHeight}}</td>
+        <td>{{.Depth}} {{if .Deep}}<span class="chip chip-alert">deep</span>{{end}}</td>
+        <td><span class="mono" title="{{.Old.ParentHash}}">{{short .Old.ParentHash}}</span><br><a class="small" href="/block/{{.Old.VeinHash}}">Veinium #{{num .Old.VeinHeight}}</a></td>
+        <td class="hide-sm"><span class="mono" title="{{.New.ParentHash}}">{{short .New.ParentHash}}</span><br><a class="small" href="/block/{{.New.VeinHash}}">Veinium #{{num .New.VeinHeight}}</a></td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{else}}
+  <p class="ok-line">No parent-chain reorganization observed.</p>
+  {{end}}
+</section>
+
+<section class="parents">
+{{range .Tags}}
+  <article class="card parent {{if .Deep}}parent-alert{{end}}">
+    <div class="card-head">
+      <h3><span class="tag {{if .Deep}}tag-alert{{end}}">{{.Tag}}</span>{{if .Algo}} <span class="badge {{algoclass .Algo}}">{{.Algo}}</span>{{end}}</h3>
+      <span class="muted">{{num .Count}} block(s){{if .Alerts}} · <strong class="alert-text">{{.Alerts}} alert(s)</strong>{{end}}</span>
+    </div>
+    <div class="tbl">
+    <table class="compact">
+      <thead><tr><th>Parent height</th><th>Parent block</th><th>Veinium block</th></tr></thead>
+      <tbody>
+      {{range .Entries}}
+        <tr><td class="mono">{{if ge .ParentHeight 0}}{{num .ParentHeight}}{{else}}?{{end}}</td><td class="mono" title="{{.ParentHash}}">{{short .ParentHash}}</td><td><a href="/block/{{.VeinHash}}">#{{num .VeinHeight}}</a></td></tr>
+      {{else}}
+        <tr><td colspan="3" class="muted">no entries</td></tr>
+      {{end}}
+      </tbody>
+    </table>
+    </div>
+  </article>
+{{else}}
+  <div class="card"><p class="muted">No merged-mined block yet: the registry is empty.</p></div>
+{{end}}
+</section>
+{{end}}{{end}}

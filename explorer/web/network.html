@@ -1,0 +1,57 @@
+{{define "content"}}{{with .Data}}
+<div class="page-head"><div><span class="eyebrow">Node</span><h1 class="h1">Network</h1></div></div>
+<section class="hero">
+  <div class="stat"><span class="label">Peers</span><span class="value" id="peers">{{num .Live.Connections}}</span><span class="sub">{{.Live.ConnIn}} in · {{.Live.ConnOut}} out</span></div>
+  <div class="stat"><span class="label">Mempool</span><span class="value" id="mempool">{{num .Live.MempoolSize}} <small>tx</small></span><span class="sub">{{num .Live.MempoolBytes}} bytes</span></div>
+  <div class="stat"><span class="label">Node</span><span class="value small-value">{{if .Live.SubVersion}}{{.Live.SubVersion}}{{else}}—{{end}}</span><span class="sub">{{.Live.Chain}}{{if .Live.IBD}} · initial sync{{end}}</span></div>
+  <div class="stat"><span class="label">Explorer index</span><span class="value">{{num .Sync.IndexHeight}}</span><span class="sub">{{if .Sync.Synced}}in sync{{else}}node at {{num .Sync.NodeHeight}}{{end}} · {{.Sync.Reorgs}} reorg(s) handled</span></div>
+</section>
+
+<section class="card">
+  <div class="card-head"><h3>Peers</h3><a class="muted" href="/api/network">JSON</a></div>
+  <div class="tbl">
+  <table>
+    <thead><tr><th>Address</th><th>Direction</th><th class="hide-sm">Agent</th><th>Height</th><th class="hide-sm">Ping</th></tr></thead>
+    <tbody>
+    {{range .Peers}}
+      <tr><td class="mono">{{.Addr}}</td><td>{{if .Inbound}}in{{else}}out{{end}}</td><td class="hide-sm">{{.SubVer}}</td><td>{{num .Synced}}</td><td class="hide-sm">{{printf "%.0f" (mul1000 .PingTime)}} ms</td></tr>
+    {{else}}
+      <tr><td colspan="5" class="muted">No peer connected.</td></tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head"><h3>Mempool</h3><span class="muted">{{num .MPTotal}} transaction(s){{if gt .MPTotal 100}}, latest 100 shown{{end}}</span></div>
+  <div class="tbl">
+  <table>
+    <thead><tr><th>Transaction</th><th>Size</th><th class="r">Fee</th><th class="hide-sm">Seen</th></tr></thead>
+    <tbody>
+    {{range .Mempool}}
+      <tr><td><a class="mono" href="/tx/{{.TxID}}">{{short .TxID}}</a></td><td>{{num .Size}} B</td><td class="r gold mono">{{.FeeVNM}}</td><td class="hide-sm muted" data-ts="{{.Time}}">{{ago .Time}}</td></tr>
+    {{else}}
+      <tr><td colspan="4" class="muted">Mempool is empty.</td></tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head"><h3>Top addresses</h3><span class="muted">by indexed balance</span></div>
+  <div class="tbl">
+  <table>
+    <thead><tr><th>#</th><th>Address</th><th class="r">Balance</th><th class="r hide-sm">Share</th></tr></thead>
+    <tbody>
+    {{range .Rich}}
+      <tr><td>{{.Rank}}</td><td><a class="mono addr" href="/address/{{.Address}}">{{.Address}}</a></td><td class="r gold mono">{{vnm .Balance}}</td><td class="r hide-sm">{{pct .Pct}}%</td></tr>
+    {{else}}
+      <tr><td colspan="4" class="muted">No balance indexed yet.</td></tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+{{end}}{{end}}

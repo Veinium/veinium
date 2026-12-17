@@ -1,0 +1,69 @@
+# Veinium node + block explorer (testnet by default).
+#
+#   docker compose up -d --build
+#   docker compose exec node veinium-cli -network testnet -datadir /data getblockchaininfo
+#   explorer: http://127.0.0.1:8090/
+#
+# Mainnet (from 2027-01-02 17:00 UTC):
+#   VEINIUM_NETWORK=mainnet VEINIUM_P2P_PORT=7740 VEINIUM_RPC_PORT=7741 docker compose -p veinium-main up -d
+#
+# The RPC port is reachable only inside the compose network (the explorer reads the node's cookie from the shared
+# volume, read-only). Only P2P is published; the explorer is published on 127.0.0.1 (put a TLS proxy in front).
+name: veinium
+
+x-image: &image
+  image: veinium:${VEINIUM_VERSION:-dev}
+
+services:
+  node:
+    <<: *image
+    build:
+      context: .
+      args:
+        VERSION: ${VEINIUM_VERSION:-1.0.0-dev}
+    environment:
+      VEINIUM_NETWORK: ${VEINIUM_NETWORK:-testnet}
+      GOMEMLIMIT: ${VEINIUM_GOMEMLIMIT:-1500MiB}
+    command: ["veiniumd"]
+    ports:
+      - "${VEINIUM_P2P_PORT:-17740}:${VEINIUM_P2P_PORT:-17740}"
+    volumes:
+      - node-data:/data
+    restart: unless-stopped
+    stop_grace_period: 2m
+    mem_limit: 3g
+
+  explorer:
+    <<: *image
+    depends_on:
+      node:
+        condition: service_healthy
+    environment:
+      GOMEMLIMIT: 400MiB
+    command:
+      - veinium-explorer
+      - -rpc
+      - http://node:${VEINIUM_RPC_PORT:-17741}/
+      - -rpccookie
+      - /node/.cookie
+      - -listen
+      - 0.0.0.0:8090
+      - -datadir
+      - /explorer
+    ports:
+      - "127.0.0.1:${VEINIUM_EXPLORER_PORT:-8090}:8090"
+    volumes:
+      - node-data:/node:ro
+      - explorer-data:/explorer
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+    restart: unless-stopped
+    mem_limit: 1g
+
+volumes:
+  node-data:
+  explorer-data:

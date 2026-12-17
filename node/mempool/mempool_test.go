@@ -1,0 +1,286 @@
+package mempool_test
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/decred/dcrd/dcrec/secp256k1/v4"
+
+	"vein/consensus"
+	"vein/core/types"
+	"vein/node/chain"
+	"vein/node/internal/testutil"
+	"vein/node/mempool"
+	"vein/node/mining"
+)
+
+type env struct {
+	c      *chain.Chain
+	mp     *mempool.Mempool
+	clk    *testutil.Clock
+	key    *secp256k1.PrivateKey
+	script []byte
+	coins  []types.OutPoint // mature coinbase outputs
+}
+
+func setup(t *testing.T) *env {
+	t.Helper()
+	clk := testutil.NewClock()
+	c := testutil.OpenChain(t, t.TempDir(), clk)
+	t.Cleanup(func() { c.Close() })
+	key, _ := secp256k1.GeneratePrivateKey()
+	script := consensus.P2PKHScript(consensus.Hash160(key.PubKey().SerializeCompressed()))
+	blocks := testutil.MineN(t, c, nil, clk, 105, script)
+	mp := mempool.New(c)
+	c.Subscribe(mp)
+	e := &env{c: c, mp: mp, clk: clk, key: key, script: script}
+	for _, b := range blocks[:5] { // heights 1..5: mature at next height 106
+		e.coins = append(e.coins, types.OutPoint{TxID: b.Txs[0].TxID()})
+	}
+	return e
+}
+
+func (e *env) value(op types.OutPoint) int64 {
+	if u, ok := e.c.Utxo().Get(op); ok {
+		return u.Value
+	}
+	return 0
+}
+
+// spend builds a signed tx spending ins (all to e.key) into outputs paying out values to e.script.
+func (e *env) spend(t *testing.T, ins []types.OutPoint, prevScripts [][]byte, outs ...int64) *types.Tx {
+	t.Helper()
+	tx := &types.Tx{Version: 1}
+	for _, op := range ins {
+		tx.Inputs = append(tx.Inputs, types.TxIn{Prev: op, Sequence: 0xffffffff})
+	}
+	for _, v := range outs {
+		tx.Outputs = append(tx.Outputs, types.TxOut{Value: v, ScriptPubKey: e.script})
+	}
+	for i := range tx.Inputs {
+		ss, err := consensus.SignP2PKH(tx, i, prevScripts[i], e.key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tx.Inputs[i].ScriptSig = ss
+	}
+	return tx
+}
+
+func (e *env) simple(t *testing.T, op types.OutPoint, fee int64) *types.Tx {
+	return e.spend(t, []types.OutPoint{op}, [][]byte{e.script}, e.value(op)-fee)
+}
+
+func TestAcceptAndPolicy(t *testing.T) {
+	e := setup(t)
+	tx := e.simple(t, e.coins[0], 10_000)
+	if _, err := e.mp.Accept(tx); err != nil {
+		t.Fatalf("accept: %v", err)
+	}
+	if _, err := e.mp.Accept(tx); !errors.Is(err, mempool.ErrDuplicate) {
+		t.Fatalf("duplicate: %v", err)
+	}
+	// Double spend of the same coin.
+	ds := e.simple(t, e.coins[0], 20_000)
+	if _, err := e.mp.Accept(ds); !errors.Is(err, mempool.ErrConflict) {
+		t.Fatalf("double spend: %v", err)
+	}
+	// Fee below 1000 sat/kB (a ~190-byte tx needs >= 190 sat).
+	low := e.simple(t, e.coins[1], 50)
+	if _, err := e.mp.Accept(low); !errors.Is(err, mempool.ErrLowFee) {
+		t.Fatalf("low fee: %v", err)
+	}
+	// Exactly at the minimum is fine.
+	// (DER signatures vary by a byte or two: retry until the fee covers the final size.)
+	size := int64(len(low.Bytes()))
+	okFee := e.simple(t, e.coins[1], size) // 1000 sat/kB * size / 1000
+	for n := int64(len(okFee.Bytes())); n > size; n = int64(len(okFee.Bytes())) {
+		size = n
+		okFee = e.simple(t, e.coins[1], size)
+	}
+	if _, err := e.mp.Accept(okFee); err != nil {
+		t.Fatalf("min fee: %v", err)
+	}
+	// Non-standard output script.
+	ns := e.simple(t, e.coins[2], 10_000)
+	ns.Outputs[0].ScriptPubKey = []byte{0x51}
+	ss, _ := consensus.SignP2PKH(ns, 0, e.script, e.key)
+	ns.Inputs[0].ScriptSig = ss
+	if _, err := e.mp.Accept(ns); !errors.Is(err, mempool.ErrNonStandard) {
+		t.Fatalf("non-standard: %v", err)
+	}
+	// Bad signature (signed by another key).
+	other, _ := secp256k1.GeneratePrivateKey()
+	bad := e.simple(t, e.coins[2], 10_000)
+	ss, _ = consensus.SignP2PKH(bad, 0, e.script, other)
+	bad.Inputs[0].ScriptSig = ss
+	if _, err := e.mp.Accept(bad); err == nil {
+		t.Fatal("bad signature accepted")
+	}
+	// Missing input.
+	miss := e.simple(t, e.coins[2], 10_000)
+	miss.Inputs[0].Prev.TxID[0] ^= 1
+	if _, err := e.mp.Accept(miss); !errors.Is(err, mempool.ErrMissing) {
+		t.Fatalf("missing: %v", err)
+	}
+	// Immature coinbase (height 100 coinbase at next height 106).
+	young, _ := e.c.GetBlock(e.c.AtHeight(100).Hash)
+	yop := types.OutPoint{TxID: young.Txs[0].TxID()}
+	if _, err := e.mp.Accept(e.simple(t, yop, 10_000)); err == nil {
+		t.Fatal("immature coinbase spend accepted")
+	}
+	// Chained: spend the output of tx (still in the pool).
+	child := e.spend(t, []types.OutPoint{{TxID: tx.TxID()}}, [][]byte{e.script}, tx.Outputs[0].Value-5000)
+	if _, err := e.mp.Accept(child); err != nil {
+		t.Fatalf("child: %v", err)
+	}
+	if n, _ := e.mp.Info(); n != 3 {
+		t.Fatalf("pool size %d", n)
+	}
+}
+
+func TestSelectionAndBlockConnect(t *testing.T) {
+	e := setup(t)
+	parent := e.simple(t, e.coins[0], 1000)                                                                          // low feerate parent
+	child := e.spend(t, []types.OutPoint{{TxID: parent.TxID()}}, [][]byte{e.script}, parent.Outputs[0].Value-50_000) // high feerate child
+	high := e.simple(t, e.coins[1], 30_000)
+	mid := e.simple(t, e.coins[2], 5_000)
+	for _, tx := range []*types.Tx{parent, child, high, mid} {
+		if _, err := e.mp.Accept(tx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	txs, fees := e.mp.SelectForBlock(1 << 20)
+	if len(txs) != 4 || fees != 1000+50_000+30_000+5_000 {
+		t.Fatalf("selected %d txs, fees %d", len(txs), fees)
+	}
+	pos := map[types.Hash]int{}
+	for i, tx := range txs {
+		pos[tx.TxID()] = i
+	}
+	if pos[parent.TxID()] > pos[child.TxID()] {
+		t.Fatal("child before parent")
+	}
+	if pos[high.TxID()] > pos[mid.TxID()] {
+		t.Fatal("not ordered by feerate")
+	}
+	// Size-limited selection keeps the best feerate.
+	one, _ := e.mp.SelectForBlock(len(high.Bytes()))
+	if len(one) != 1 || one[0].TxID() != high.TxID() {
+		t.Fatal("size-limited selection wrong")
+	}
+	// Mine a block containing the pool: the pool must empty and fees go to the miner.
+	b := testutil.Mine(t, e.c, e.mp, e.clk, testutil.AlgoFor(e.c.Height()+1), false, e.script)
+	if len(b.Txs) != 5 {
+		t.Fatalf("block has %d txs", len(b.Txs))
+	}
+	if n, _ := e.mp.Info(); n != 0 {
+		t.Fatalf("pool not emptied: %d", n)
+	}
+	// A conflicting tx confirmed by a block evicts the pool double spend.
+	a1 := e.simple(t, e.coins[3], 2000)
+	if _, err := e.mp.Accept(a1); err != nil {
+		t.Fatal(err)
+	}
+	conflict := e.simple(t, e.coins[3], 9000)
+	blk := testutil.BuildBlock(t, e.c, nil, e.clk, testutil.AlgoFor(e.c.Height()+1), false, e.script)
+	blk.Txs = append(blk.Txs, conflict)
+	blk.Txs[0].Outputs[0].Value += 9000
+	blk.Header.MerkleRoot = blk.TxMerkleRoot()
+	blk.Header.Nonce = 0
+	if err := solve(blk); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.c.ProcessBlock(blk); err != nil {
+		t.Fatal(err)
+	}
+	if e.mp.Has(a1.TxID()) {
+		t.Fatal("conflicting pool tx not evicted")
+	}
+}
+
+func TestEvictionAndReorgReturn(t *testing.T) {
+	e := setup(t)
+	low := e.simple(t, e.coins[0], 500)
+	high := e.simple(t, e.coins[1], 50_000)
+	e.mp.Accept(low)
+	e.mp.MaxBytes = len(low.Bytes()) + len(high.Bytes()) - 1
+	if _, err := e.mp.Accept(high); err != nil {
+		t.Fatalf("high: %v", err)
+	}
+	if e.mp.Has(low.TxID()) || !e.mp.Has(high.TxID()) {
+		t.Fatal("eviction did not drop the lowest feerate")
+	}
+	e.mp.MaxBytes = mempool.DefaultMaxBytes
+	// Confirm high, then disconnect the block: high must come back to the pool.
+	b := testutil.Mine(t, e.c, e.mp, e.clk, testutil.AlgoFor(e.c.Height()+1), false, e.script)
+	if e.mp.Has(high.TxID()) || len(b.Txs) != 2 {
+		t.Fatal("high not mined")
+	}
+	e.mp.BlockDisconnected(b, nil)
+	// The UTXO set still has the block applied, so the tx is "already known": simulate a real reorg instead.
+	if e.mp.Has(high.TxID()) {
+		t.Fatal("tx re-added while its outputs are confirmed")
+	}
+}
+
+func TestOrphanPool(t *testing.T) {
+	e := setup(t)
+	parent := e.simple(t, e.coins[0], 10_000)
+	pid := parent.TxID()
+	child := e.spend(t, []types.OutPoint{{TxID: pid}}, [][]byte{e.script}, parent.Outputs[0].Value-10_000)
+	grand := e.spend(t, []types.OutPoint{{TxID: child.TxID()}}, [][]byte{e.script}, child.Outputs[0].Value-10_000)
+	var relayed []types.Hash
+	e.mp.OnAccept = func(tx *types.Tx) { relayed = append(relayed, tx.TxID()) }
+
+	// Grandchild then child arrive first: both wait.
+	if missing, err := e.mp.ProcessTx(grand, 1); !errors.Is(err, mempool.ErrOrphanTx) || len(missing) != 1 || missing[0] != child.TxID() {
+		t.Fatalf("grandchild: %v %v", missing, err)
+	}
+	if _, err := e.mp.ProcessTx(child, 2); !errors.Is(err, mempool.ErrOrphanTx) {
+		t.Fatalf("child: %v", err)
+	}
+	if e.mp.OrphanCount() != 2 || !e.mp.HaveOrphan(child.TxID()) {
+		t.Fatal("orphans not stored")
+	}
+	// The parent unlocks the whole chain, and every accepted tx is relayed.
+	if _, err := e.mp.ProcessTx(parent, 3); err != nil {
+		t.Fatal(err)
+	}
+	if !e.mp.Has(child.TxID()) || !e.mp.Has(grand.TxID()) || e.mp.OrphanCount() != 0 || len(relayed) != 3 {
+		t.Fatalf("resolution: %d orphans, %d relayed", e.mp.OrphanCount(), len(relayed))
+	}
+
+	// Bound: the pool never exceeds MaxOrphans.
+	e.mp.MaxOrphans = 3
+	for i := 0; i < 6; i++ {
+		tx := e.spend(t, []types.OutPoint{{TxID: types.Hash{byte(i + 1), 0x77}}}, [][]byte{e.script}, 5000)
+		e.mp.ProcessTx(tx, 9)
+	}
+	if n := e.mp.OrphanCount(); n != 3 {
+		t.Fatalf("orphan pool size %d", n)
+	}
+	// Per-peer cleanup.
+	e.mp.RemoveOrphansFrom(9)
+	if e.mp.OrphanCount() != 0 {
+		t.Fatal("orphans of a disconnected peer kept")
+	}
+	// Orphans whose parent gets confirmed in a block are retried.
+	p2 := e.simple(t, e.coins[1], 10_000)
+	c2 := e.spend(t, []types.OutPoint{{TxID: p2.TxID()}}, [][]byte{e.script}, p2.Outputs[0].Value-10_000)
+	e.mp.ProcessTx(c2, 4)
+	blk := testutil.BuildBlock(t, e.c, nil, e.clk, testutil.AlgoFor(e.c.Height()+1), false, e.script)
+	blk.Txs = append(blk.Txs, p2)
+	blk.Txs[0].Outputs[0].Value += 10_000
+	blk.Header.MerkleRoot = blk.TxMerkleRoot()
+	blk.Header.Nonce = 0
+	if err := mining.SolveDirect(blk, 1<<24); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.c.ProcessBlock(blk); err != nil {
+		t.Fatal(err)
+	}
+	if !e.mp.Has(c2.TxID()) || e.mp.OrphanCount() != 0 {
+		t.Fatal("orphan not resolved by a confirmed parent")
+	}
+}

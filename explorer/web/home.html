@@ -1,0 +1,106 @@
+{{define "content"}}{{with .Data}}
+{{if .Live.DeepAlerts}}
+<a class="banner banner-alert" href="/parents">
+  <strong>Parent-chain reorg detected.</strong> {{.Live.DeepAlerts}} deep alert(s) in the merged-mining registry — a parent chain rewrote at least 3 blocks. See Parent chains.
+</a>
+{{end}}
+{{if .Errors}}<div class="banner banner-warn">The node did not answer every request; some figures may be stale.</div>{{end}}
+
+<section class="hero">
+  <div class="stat">
+    <span class="label">Block height</span>
+    <span class="value" id="stat-height">{{num .Live.Blocks}}</span>
+    <span class="sub">{{if .Sync.Synced}}index in sync{{else}}indexing {{num .Sync.IndexHeight}} / {{num .Sync.NodeHeight}}{{end}}</span>
+  </div>
+  <div class="stat">
+    <span class="label">Multi-hardware finality</span>
+    {{if .HasFinal}}
+    <span class="value"><a href="/block/{{.FinalHeight}}">#{{num .FinalHeight}}</a></span>
+    <span class="sub">final · {{num .FinalBehind}} blocks behind the tip</span>
+    {{else}}
+    <span class="value muted">none yet</span>
+    <span class="sub">needs blocks from {{.Live.FinalFams}} hardware families</span>
+    {{end}}
+  </div>
+  <div class="stat">
+    <span class="label">Circulating supply</span>
+    <span class="value gold">{{vnm .Supply}} <small>VNM</small></span>
+    <span class="meter" role="img" aria-label="{{pct .SupplyPct}}% of max supply"><span class="fill gold-fill {{barw .SupplyPct}}"></span></span>
+    <span class="sub">{{pct .SupplyPct}}% of {{vnm .MaxSupply}} max</span>
+    <span class="sub" id="stat-devfund">development fund (3 %): {{vnm .DevFund}} VNM</span>
+  </div>
+  <div class="stat">
+    <span class="label">Mempool · peers</span>
+    <span class="value">{{num .Live.MempoolSize}} <small>tx</small> · {{num .Live.Connections}}</span>
+    <span class="sub"><a href="/network">network details</a></span>
+  </div>
+</section>
+
+<h2 class="h2">{{len .Algos}} algorithms, one chain <span class="h2-sub">per-algo difficulty · auto-balanced rewards · share of the last {{.Window}} blocks</span></h2>
+<section class="algos">
+{{range .Algos}}
+  <article class="algo-card {{algoclass .Name}}">
+    <header>
+      <span class="algo-name"><span class="dot {{algoclass .Name}}"></span>{{.Name}}</span>
+      <span class="chip">{{.Family}}</span>
+      <span class="chip chip-ghost">{{if .Direct}}direct + merged{{else}}merged only{{end}}</span>
+    </header>
+    <dl class="kv">
+      <div><dt>Difficulty</dt><dd>{{diff .Difficulty}}</dd></div>
+      <div><dt>Est. hashrate</dt><dd>{{hashrate .Hashrate}}</dd></div>
+      <div><dt>Next reward</dt><dd class="gold">{{vnm .RewardSat}} VNM <span class="mult {{if gt .Multiplier 1.0}}up{{else if lt .Multiplier 1.0}}down{{end}}">{{mult .Multiplier}}</span></dd></div>
+      <div><dt>Last block</dt><dd>{{if .HasLast}}<a href="/block/{{.LastHeight}}">#{{num .LastHeight}}</a> <span class="muted" data-ts="{{.LastTime}}">{{ago .LastTime}}</span>{{else}}<span class="muted">—</span>{{end}}</dd></div>
+    </dl>
+    <div class="share">
+      <div class="share-head"><span>{{.Blocks}} of {{.Window}} blocks</span><strong>{{pct .SharePct}}%</strong></div>
+      <div class="meter meter-target"><span class="fill {{algoclass .Name}} {{barw .SharePct}}"></span><span class="target t{{.NumAlgos}}" title="target share {{pct .TargetShare}}%"></span></div>
+    </div>
+  </article>
+{{end}}
+</section>
+
+<section class="card ribbon-card">
+  <div class="card-head"><h3>Algorithm rotation</h3><span class="muted">last {{len .Ribbon}} blocks, newest first — max 6 in a row per algo</span></div>
+  <div class="ribbon">{{range .Ribbon}}<a class="cell {{algoclass .Algo}}" href="/block/{{.Height}}" title="#{{.Height}} {{.Algo}}{{if .Tag}} · {{.Tag}}{{end}}"></a>{{end}}</div>
+</section>
+
+<section class="card">
+  <div class="card-head"><h3>Latest blocks</h3><a class="muted" href="/api/blocks">JSON</a></div>
+  <div class="tbl">
+  <table class="blocks">
+    <thead><tr><th>Height</th><th>Algo</th><th>Parent</th><th class="hide-sm">Age</th><th class="hide-sm">Txs</th><th class="r">Reward</th><th class="hide-xs">Status</th></tr></thead>
+    <tbody id="latest">
+    {{$alerts := .AlertTags}}{{$lf := .Live.LastFinal}}
+    {{range .Blocks}}
+      <tr>
+        <td><a href="/block/{{.Height}}" class="mono">{{num .Height}}</a></td>
+        <td><span class="badge {{algoclass .Algo}}">{{.Algo}}</span></td>
+        <td>{{if .Aux}}<span class="tag{{if index $alerts .Tag}} tag-alert{{end}}">{{if .Tag}}{{.Tag}}{{else}}aux{{end}}</span>{{else}}<span class="muted">direct</span>{{end}}</td>
+        <td class="hide-sm muted" data-ts="{{.Time}}">{{ago .Time}}</td>
+        <td class="hide-sm">{{.NTx}}</td>
+        <td class="r gold mono">{{vnm .Reward}}</td>
+        <td class="hide-xs">{{if isfinal .Height $lf}}<span class="final">final</span>{{else}}<span class="muted">pending</span>{{end}}</td>
+      </tr>
+    {{else}}
+      <tr><td colspan="7" class="muted">No block indexed yet.</td></tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section class="explain">
+  <div class="card">
+    <h3>Merged mining (AuxPoW)</h3>
+    <p>Pools mining a parent chain (Bitcoin-, Litecoin- or Ravencoin-family) commit the Veinium block hash in their parent coinbase. A parent share meeting the Veinium target becomes a Veinium block — the <span class="tag">tag</span> shows which parent chain carried it.</p>
+  </div>
+  <div class="card">
+    <h3>Auto-balancing rewards</h3>
+    <p>Each algorithm targets one third of the blocks. Over the last {{.Window}} blocks an under-represented algo earns up to ×2 the base subsidy, a dominant one down to ×0.5 — emission is preserved on average.</p>
+  </div>
+  <div class="card">
+    <h3>Multi-hardware finality</h3>
+    <p>A block becomes final once it is at least {{.Live.FinalDepth}} deep and the blocks above it include {{.Live.FinalPerFam}}+ blocks from each of {{.Live.FinalFams}}+ hardware families (ASIC and GPU). The node never reorganizes a final block.</p>
+  </div>
+</section>
+{{end}}{{end}}

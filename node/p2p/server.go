@@ -1,0 +1,1481 @@
+package p2p
+
+import (
+	"bytes"
+	"crypto/rand"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"log"
+	"net"
+	"sort"
+	"strconv"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"vein/consensus"
+	"vein/core/types"
+	"vein/internal/version"
+	"vein/node/chain"
+	"vein/node/mempool"
+)
+
+// DefaultUserAgent is the BIP14-style user agent of veiniumd ("/veiniumd:<version>/", set at link time).
+var DefaultUserAgent = version.UserAgent("veiniumd")
+
+// Tunables.
+const (
+	DefaultMaxPeers    = 32
+	MaxOutbound        = 8
+	BanThreshold       = 100
+	BanDuration        = 24 * time.Hour
+	MaxInFlightPerPeer = 16
+	BlockTimeout       = 60 * time.Second
+	PingInterval       = 60 * time.Second
+	IdleTimeout        = 5 * time.Minute
+	HandshakeTimeout   = 15 * time.Second
+	sendQueueSize      = 2048
+	maxKnownInv        = 20000
+	maxAddrBook        = 2000
+	maxHeaderHeights   = 200000
+	// maxQueuedSendBytes: getdata is answered only while less than this is waiting to be written to the peer.
+	maxQueuedSendBytes = 8 << 20
+	// maxQueuedBlocks bounds the per-peer download queue fed by headers (headers at the floor difficulty are
+	// cheap to make); further headers are not requested until the queue drains.
+	maxQueuedBlocks = 50_000
+)
+
+// Config of the P2P server.
+type Config struct {
+	Params    *consensus.Params
+	Listen    string   // listen address ("" = do not listen), e.g. "0.0.0.0:17740"
+	Connect   []string // connect ONLY to these peers (disables addr-based outbound dialing)
+	AddNode   []string // always try to keep these peers connected
+	MaxPeers  int
+	UserAgent string
+	Log       *log.Logger
+	// DataDir holds peers.dat (address book) and banlist.json ("" = nothing persisted).
+	DataDir string
+	// SeedNodes are contacted once (getaddr, then disconnect) while the address book is empty (-seednode).
+	SeedNodes []string
+	// NoDNSSeed disables DNS seed lookups (DNSSeeds) when the address book is empty.
+	NoDNSSeed bool
+	// BanLoopback allows banning 127.0.0.1 / ::1. Off by default: misbehaving loopback peers (local tools, test
+	// clusters) are disconnected but never banned.
+	BanLoopback bool
+	// DialInterval between connection manager passes (default 5s; tests use less).
+	DialInterval time.Duration
+}
+
+// Server is the P2P node.
+type Server struct {
+	cfg    Config
+	p      *consensus.Params
+	chain  *chain.Chain
+	mp     *mempool.Mempool
+	log    *log.Logger
+	nonce  uint64
+	nextID atomic.Uint64
+
+	mu        sync.Mutex
+	peers     map[uint64]*Peer
+	outbound  map[string]*Peer // dial address -> peer
+	bans      map[string]time.Time
+	addrs     map[string]*addrInfo
+	addrDirty bool
+	lastSeed  time.Time
+	requested map[types.Hash]uint64 // block hash -> peer id it was requested from
+	hdrHeight map[types.Hash]int64  // heights of headers seen from peers
+	offsets   map[uint64]int64      // peer time offsets (seconds)
+	lastDial  map[string]time.Time
+	noDial    map[string]time.Time // self / duplicate addresses not to dial again (until expiry)
+
+	lookupHost func(string) ([]string, error) // DNS (overridable in tests)
+
+	listener net.Listener
+	quit     chan struct{}
+	wg       sync.WaitGroup
+	started  bool
+}
+
+// New creates a server; call Start to run it.
+func New(cfg Config, c *chain.Chain, mp *mempool.Mempool) *Server {
+	if cfg.MaxPeers <= 0 {
+		cfg.MaxPeers = DefaultMaxPeers
+	}
+	if cfg.UserAgent == "" {
+		cfg.UserAgent = DefaultUserAgent
+	}
+	if cfg.Log == nil {
+		cfg.Log = log.Default()
+	}
+	if cfg.DialInterval <= 0 {
+		cfg.DialInterval = 5 * time.Second
+	}
+	var nb [8]byte
+	rand.Read(nb[:])
+	s := &Server{cfg: cfg, p: cfg.Params, chain: c, mp: mp, log: cfg.Log, nonce: binary.LittleEndian.Uint64(nb[:]),
+		peers: map[uint64]*Peer{}, outbound: map[string]*Peer{}, bans: map[string]time.Time{}, addrs: map[string]*addrInfo{},
+		requested: map[types.Hash]uint64{}, hdrHeight: map[types.Hash]int64{}, offsets: map[uint64]int64{},
+		lastDial: map[string]time.Time{}, noDial: map[string]time.Time{}, quit: make(chan struct{}), lookupHost: net.LookupHost}
+	s.loadAddrs()
+	s.loadBans()
+	c.Subscribe(s)
+	return s
+}
+
+// Start begins listening and dialing.
+func (s *Server) Start() error {
+	if s.cfg.Listen != "" {
+		ln, err := net.Listen("tcp", s.cfg.Listen)
+		if err != nil {
+			return err
+		}
+		s.listener = ln
+		s.log.Printf("p2p: listening on %s", ln.Addr())
+		s.wg.Add(1)
+		go s.acceptLoop()
+	}
+	s.started = true
+	s.wg.Add(1)
+	go s.manager()
+	return nil
+}
+
+// ListenAddr returns the actual listen address (nil if not listening).
+func (s *Server) ListenAddr() net.Addr {
+	if s.listener == nil {
+		return nil
+	}
+	return s.listener.Addr()
+}
+
+// Stop disconnects all peers and stops the server.
+func (s *Server) Stop() {
+	select {
+	case <-s.quit:
+		return
+	default:
+	}
+	close(s.quit)
+	if s.listener != nil {
+		s.listener.Close()
+	}
+	s.mu.Lock()
+	var ps []*Peer
+	for _, p := range s.peers {
+		ps = append(ps, p)
+	}
+	s.mu.Unlock()
+	for _, p := range ps {
+		p.disconnect("shutdown")
+	}
+	s.wg.Wait()
+	s.mu.Lock()
+	s.saveAddrsLocked()
+	s.mu.Unlock()
+}
+
+func (s *Server) acceptLoop() {
+	defer s.wg.Done()
+	for {
+		conn, err := s.listener.Accept()
+		if err != nil {
+			select {
+			case <-s.quit:
+				return
+			default:
+			}
+			time.Sleep(100 * time.Millisecond)
+			continue
+		}
+		ip := hostOf(conn.RemoteAddr().String())
+		if s.IsBanned(ip) {
+			conn.Close()
+			continue
+		}
+		s.mu.Lock()
+		full := len(s.peers) >= s.cfg.MaxPeers
+		s.mu.Unlock()
+		if full {
+			conn.Close()
+			continue
+		}
+		s.addPeer(conn, true, "")
+	}
+}
+
+func hostOf(addr string) string {
+	h, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return addr
+	}
+	return h
+}
+
+// Connect dials addr once (used by RPC addnode-like flows and tests).
+func (s *Server) Connect(addr string) error { return s.connect(addr, false) }
+
+// connect dials addr; a oneShot peer (seed node) is asked for addresses and disconnected once they arrive.
+func (s *Server) connect(addr string, oneShot bool) error {
+	if s.IsBanned(hostOf(addr)) {
+		return errors.New("address is banned")
+	}
+	conn, err := net.DialTimeout("tcp", addr, 5*time.Second)
+	if err != nil {
+		return err
+	}
+	s.addPeer(conn, false, addr, oneShot)
+	return nil
+}
+
+func (s *Server) addPeer(conn net.Conn, inbound bool, dialAddr string, oneShot ...bool) *Peer {
+	p := newPeer(s, conn, inbound, dialAddr)
+	p.oneShot = len(oneShot) > 0 && oneShot[0]
+	s.mu.Lock()
+	// Stop closes quit, then snapshots the peers under s.mu: a peer added after that (a dial or accept racing with
+	// shutdown) would never be disconnected and Stop would wait for it forever.
+	select {
+	case <-s.quit:
+		s.mu.Unlock()
+		conn.Close()
+		return nil
+	default:
+	}
+	s.peers[p.id] = p
+	if dialAddr != "" {
+		s.outbound[dialAddr] = p
+	}
+	s.wg.Add(2) // under s.mu: ordered before Stop's snapshot and wg.Wait
+	s.mu.Unlock()
+	go p.readLoop()
+	go p.writeLoop()
+	p.sendVersion()
+	return p
+}
+
+func (s *Server) removePeer(p *Peer) {
+	s.mu.Lock()
+	delete(s.peers, p.id)
+	delete(s.offsets, p.id)
+	if p.dialAddr != "" && s.outbound[p.dialAddr] == p {
+		delete(s.outbound, p.dialAddr)
+	}
+	freed := false
+	for h, id := range s.requested {
+		if id == p.id {
+			delete(s.requested, h)
+			freed = true
+		}
+	}
+	others := s.readyPeersLocked()
+	s.mu.Unlock()
+	if s.mp != nil {
+		s.mp.RemoveOrphansFrom(p.id)
+	}
+	if freed {
+		// Blocks this peer owed us are re-discovered through a fresh header sync with the others.
+		for _, o := range others {
+			o.sendGetHeaders()
+		}
+	}
+}
+
+func (s *Server) readyPeersLocked() []*Peer {
+	var ps []*Peer
+	for _, p := range s.peers {
+		if p.ready.Load() {
+			ps = append(ps, p)
+		}
+	}
+	sort.Slice(ps, func(i, j int) bool { return ps[i].id < ps[j].id })
+	return ps
+}
+
+// Peers returns connected, handshaked peers.
+func (s *Server) Peers() []*Peer {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.readyPeersLocked()
+}
+
+// PeerCount returns the number of connected peers (including not yet handshaked).
+func (s *Server) PeerCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.peers)
+}
+
+// ---- bans
+
+// Misbehave adds to a peer's score and bans it at the threshold.
+func (s *Server) Misbehave(p *Peer, score int, reason string) {
+	if score <= 0 {
+		return
+	}
+	n := p.score.Add(int32(score))
+	s.log.Printf("p2p: peer %d (%s) misbehaving +%d (%d): %s", p.id, p.addr, score, n, reason)
+	if n >= BanThreshold {
+		if err := s.Ban(hostOf(p.addr), BanDuration); err != nil {
+			p.disconnect("misbehaving (not banned: loopback): " + reason)
+			return
+		}
+		p.disconnect("banned: " + reason)
+	}
+}
+
+// Ban bans an IP for d (persisted in banlist.json) and disconnects its peers. Loopback addresses are refused
+// unless Config.BanLoopback is set.
+func (s *Server) Ban(ip string, d time.Duration) error {
+	if net.ParseIP(ip) == nil {
+		return fmt.Errorf("invalid IP address %q", ip)
+	}
+	if isLoopback(ip) && !s.cfg.BanLoopback {
+		return ErrBanLoopback
+	}
+	s.mu.Lock()
+	s.bans[ip] = time.Now().Add(d)
+	s.saveBansLocked()
+	var victims []*Peer
+	for _, p := range s.peers {
+		if hostOf(p.addr) == ip {
+			victims = append(victims, p)
+		}
+	}
+	s.mu.Unlock()
+	for _, p := range victims {
+		p.disconnect("banned")
+	}
+	return nil
+}
+
+// IsBanned reports whether ip is banned.
+func (s *Server) IsBanned(ip string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	until, ok := s.bans[ip]
+	if ok && time.Now().After(until) {
+		delete(s.bans, ip)
+		return false
+	}
+	return ok
+}
+
+// ClearBans removes all bans.
+func (s *Server) ClearBans() {
+	s.mu.Lock()
+	s.bans = map[string]time.Time{}
+	s.saveBansLocked()
+	s.mu.Unlock()
+}
+
+// ---- time
+
+// TimeOffset is the median peer clock offset in seconds (bounded to +-70 min, 0 with < 5 samples).
+func (s *Server) TimeOffset() int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.offsets) < 5 {
+		return 0
+	}
+	var v []int64
+	for _, o := range s.offsets {
+		v = append(v, o)
+	}
+	sort.Slice(v, func(i, j int) bool { return v[i] < v[j] })
+	m := v[len(v)/2]
+	if m > 70*60 || m < -70*60 {
+		return 0
+	}
+	return m
+}
+
+// ---- connection manager
+
+func (s *Server) manager() {
+	defer s.wg.Done()
+	tick := time.NewTicker(s.cfg.DialInterval)
+	defer tick.Stop()
+	s.seed()
+	s.dialPass()
+	for {
+		select {
+		case <-s.quit:
+			return
+		case <-tick.C:
+			s.seed()
+			s.dialPass()
+			s.maintain()
+		}
+	}
+}
+
+func (s *Server) dialPass() {
+	targets := append([]string(nil), s.cfg.Connect...)
+	targets = append(targets, s.cfg.AddNode...)
+	s.mu.Lock()
+	nOut := len(s.outbound)
+	if len(s.cfg.Connect) == 0 && nOut < MaxOutbound {
+		for a := range s.addrs {
+			targets = append(targets, a)
+		}
+	}
+	var todo []string
+	for _, a := range targets {
+		if _, ok := s.outbound[a]; ok {
+			continue
+		}
+		if t, ok := s.lastDial[a]; ok && time.Since(t) < 3*s.cfg.DialInterval {
+			continue
+		}
+		if until, ok := s.noDial[a]; ok && time.Now().Before(until) {
+			continue
+		}
+		if len(s.peers) >= s.cfg.MaxPeers {
+			break
+		}
+		s.lastDial[a] = time.Now()
+		todo = append(todo, a)
+	}
+	s.mu.Unlock()
+	for _, a := range todo {
+		select {
+		case <-s.quit:
+			return
+		default:
+		}
+		if err := s.Connect(a); err != nil {
+			s.log.Printf("p2p: dial %s: %v", a, err)
+			s.mu.Lock()
+			if ai := s.addrs[a]; ai != nil {
+				ai.Attempts++
+				s.addrDirty = true
+				if ai.LastSuccess == 0 && ai.Attempts >= maxAddrFailures {
+					delete(s.addrs, a) // forget unreachable gossiped addresses
+				}
+			}
+			s.mu.Unlock()
+		}
+	}
+}
+
+func indexOf(xs []string, x string) (int, bool) {
+	for i, y := range xs {
+		if y == x {
+			return i, true
+		}
+	}
+	return -1, false
+}
+
+// maintain: pings, idle disconnects, block request timeouts, resync with peers that are ahead.
+func (s *Server) maintain() {
+	ourHeight := s.chain.Height()
+	for _, p := range s.Peers() {
+		if p.oneShot && time.Since(p.connTime) > oneShotTimeout {
+			p.disconnect("seed node done")
+			continue
+		}
+		p.maintain(ourHeight)
+	}
+	s.chain.RetryDeferredRandomX()
+	s.mu.Lock()
+	s.saveAddrsLocked()
+	s.mu.Unlock()
+}
+
+// markGood records a successful outbound connection to addr.
+func (s *Server) markGood(addr string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if a := s.addrs[addr]; a != nil {
+		a.LastSuccess, a.LastSeen, a.Attempts = time.Now().Unix(), time.Now().Unix(), 0
+		s.addrDirty = true
+	}
+}
+
+// ---- chain listener: announce new main-chain blocks
+
+func (s *Server) BlockConnected(b *types.Block, idx *consensus.BlockIndex) {
+	if idx.Hash != s.chain.Tip().Hash {
+		return // intermediate block of a batch: announcing the tip is enough
+	}
+	inv := []InvVect{{Type: InvBlock, Hash: idx.Hash}}
+	for _, p := range s.Peers() {
+		if !p.knows(idx.Hash) {
+			p.markKnown(idx.Hash)
+			p.send("inv", EncodeInv(inv))
+		}
+	}
+}
+
+func (s *Server) BlockDisconnected(*types.Block, *consensus.BlockIndex) {}
+
+// RelayTx announces a transaction to peers that do not know it.
+func (s *Server) RelayTx(tx *types.Tx) {
+	id := tx.TxID()
+	inv := EncodeInv([]InvVect{{Type: InvTx, Hash: id}})
+	for _, p := range s.Peers() {
+		if !p.knows(id) {
+			p.markKnown(id)
+			p.send("inv", inv)
+		}
+	}
+}
+
+// AnnounceBlock announces a locally mined block (same as a connected tip).
+func (s *Server) AnnounceBlock(h types.Hash) {
+	inv := EncodeInv([]InvVect{{Type: InvBlock, Hash: h}})
+	for _, p := range s.Peers() {
+		if !p.knows(h) {
+			p.markKnown(h)
+			p.send("inv", inv)
+		}
+	}
+}
+
+// ---- header bookkeeping
+
+func (s *Server) headerHeight(h types.Hash) (int64, bool) {
+	if idx := s.chain.Get(h); idx != nil {
+		return idx.Height, true
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v, ok := s.hdrHeight[h]
+	return v, ok
+}
+
+func (s *Server) setHeaderHeight(h types.Hash, height int64) {
+	s.mu.Lock()
+	if len(s.hdrHeight) >= maxHeaderHeights {
+		s.hdrHeight = map[types.Hash]int64{}
+	}
+	s.hdrHeight[h] = height
+	s.mu.Unlock()
+}
+
+// claim marks a block as requested from peer id; false if another peer already has it in flight.
+func (s *Server) claim(h types.Hash, id uint64) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if other, ok := s.requested[h]; ok && other != id {
+		if _, alive := s.peers[other]; alive {
+			return false
+		}
+	}
+	s.requested[h] = id
+	return true
+}
+
+func (s *Server) unclaim(h types.Hash) {
+	s.mu.Lock()
+	delete(s.requested, h)
+	s.mu.Unlock()
+}
+
+// addAddrs stores gossiped addresses and returns those that were new.
+func (s *Server) addAddrs(as []NetAddr) []NetAddr {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var fresh []NetAddr
+	for _, a := range as {
+		if s.addAddrLocked(a) {
+			fresh = append(fresh, a)
+		}
+	}
+	return fresh
+}
+
+// Lock order is Peer.mu then Server.mu (requestBlocks holds p.mu while calling claim): never lock a peer while
+// holding s.mu.
+func (s *Server) knownAddrs(max int) []NetAddr {
+	s.mu.Lock()
+	var out []NetAddr
+	for _, a := range s.addrs {
+		if len(out) >= max {
+			break
+		}
+		if na, ok := a.netAddr(); ok {
+			out = append(out, na)
+		}
+	}
+	peers := make([]*Peer, 0, len(s.peers))
+	for _, p := range s.peers {
+		peers = append(peers, p)
+	}
+	s.mu.Unlock()
+	for _, p := range peers {
+		if len(out) >= max {
+			break
+		}
+		p.mu.Lock()
+		la := p.listenAddr
+		p.mu.Unlock()
+		if p.ready.Load() && la != nil {
+			out = append(out, *la)
+		}
+	}
+	return out
+}
+
+func (s *Server) listenPort() uint16 {
+	if s.listener == nil {
+		return 0
+	}
+	_, ps, _ := net.SplitHostPort(s.listener.Addr().String())
+	v, _ := strconv.Atoi(ps)
+	return uint16(v)
+}
+
+// ---- Peer
+
+// Peer is one connection.
+type Peer struct {
+	s           *Server
+	id          uint64
+	conn        net.Conn
+	addr        string
+	dialAddr    string
+	inbound     bool
+	sendCh      chan *Message
+	quit        chan struct{}
+	closeOnce   sync.Once
+	ready       atomic.Bool
+	gotVersion  atomic.Bool
+	gotVerack   atomic.Bool
+	score       atomic.Int32
+	remoteNonce atomic.Uint64
+	connTime    time.Time
+	oneShot     bool         // seed node connection
+	sentAddr    atomic.Bool  // answered a getaddr already
+	sendBytes   atomic.Int64 // payload bytes queued in sendCh, not yet written
+
+	mu          sync.Mutex
+	version     *VersionMsg
+	listenAddr  *NetAddr
+	queue       []types.Hash
+	inflight    map[types.Hash]time.Time
+	known       map[types.Hash]struct{}
+	knownOrder  []types.Hash
+	lastRecv    time.Time
+	lastSend    time.Time
+	pingNonce   uint64
+	pingSent    time.Time
+	pingRTT     time.Duration
+	bestHeight  int64
+	bytesSent   uint64
+	bytesRecv   uint64
+	lastLocator types.Hash
+	lastGHTime  time.Time
+
+	// RandomX DoS policy (chain/randomx_policy.go): unknown seed keys this peer offered in the last hour, and the
+	// time until which its unknown-key randomx blocks are ignored.
+	rxKeys       map[types.Hash]time.Time
+	rxMutedUntil time.Time
+
+	// addr rate limit (Bitcoin Core: 0.1 address per second, bucket of 1000): addresses beyond the budget are
+	// dropped without penalty. Only the read loop touches these.
+	addrTokens float64
+	addrLast   time.Time
+}
+
+// Address relay budget (see Peer.addrTokens).
+const (
+	addrRatePerSecond = 0.1
+	addrBucket        = MaxAddrMsg
+)
+
+// takeAddrBudget returns how many of n received addresses the peer may have processed now.
+func (p *Peer) takeAddrBudget(n int, now time.Time) int {
+	if p.addrLast.IsZero() {
+		p.addrTokens = addrBucket
+	} else {
+		p.addrTokens = min(addrBucket, p.addrTokens+now.Sub(p.addrLast).Seconds()*addrRatePerSecond)
+	}
+	p.addrLast = now
+	n = min(n, int(p.addrTokens))
+	p.addrTokens -= float64(n)
+	return n
+}
+
+func newPeer(s *Server, conn net.Conn, inbound bool, dialAddr string) *Peer {
+	p := &Peer{s: s, id: s.nextID.Add(1), conn: conn, addr: conn.RemoteAddr().String(), dialAddr: dialAddr, inbound: inbound,
+		sendCh: make(chan *Message, sendQueueSize), quit: make(chan struct{}), connTime: time.Now(),
+		inflight: map[types.Hash]time.Time{}, known: map[types.Hash]struct{}{}, lastRecv: time.Now(), bestHeight: -1}
+	return p
+}
+
+// PeerInfo is the getpeerinfo view.
+type PeerInfo struct {
+	ID             uint64  `json:"id"`
+	Addr           string  `json:"addr"`
+	Inbound        bool    `json:"inbound"`
+	Version        int32   `json:"version"`
+	SubVer         string  `json:"subver"`
+	StartingHeight int32   `json:"startingheight"`
+	SyncedHeight   int64   `json:"synced_headers"`
+	BanScore       int32   `json:"banscore"`
+	ConnTime       int64   `json:"conntime"`
+	LastSend       int64   `json:"lastsend"`
+	LastRecv       int64   `json:"lastrecv"`
+	PingTime       float64 `json:"pingtime"`
+	BytesSent      uint64  `json:"bytessent"`
+	BytesRecv      uint64  `json:"bytesrecv"`
+	InFlight       int     `json:"inflight"`
+	Queued         int     `json:"queued"`    // blocks waiting to be requested from this peer
+	SendQueue      int64   `json:"sendqueue"` // bytes queued for writing to this peer
+}
+
+func (p *Peer) Info() PeerInfo {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	pi := PeerInfo{ID: p.id, Addr: p.addr, Inbound: p.inbound, BanScore: p.score.Load(), ConnTime: p.connTime.Unix(),
+		LastSend: p.lastSend.Unix(), LastRecv: p.lastRecv.Unix(), PingTime: p.pingRTT.Seconds(), BytesSent: p.bytesSent,
+		BytesRecv: p.bytesRecv, InFlight: len(p.inflight), SyncedHeight: p.bestHeight, Queued: len(p.queue),
+		SendQueue: p.sendBytes.Load()}
+	if p.version != nil {
+		pi.Version, pi.SubVer, pi.StartingHeight = p.version.Version, p.version.UserAgent, p.version.StartHeight
+	}
+	return pi
+}
+
+func (p *Peer) ID() uint64 { return p.id }
+
+func (p *Peer) disconnect(reason string) {
+	p.closeOnce.Do(func() {
+		if reason != "shutdown" {
+			p.s.log.Printf("p2p: disconnect peer %d (%s): %s", p.id, p.addr, reason)
+		}
+		close(p.quit)
+		p.conn.Close()
+		p.s.removePeer(p)
+	})
+}
+
+func (p *Peer) send(cmd string, payload []byte) {
+	p.sendBytes.Add(int64(len(payload)))
+	select {
+	case p.sendCh <- &Message{Command: cmd, Payload: payload}:
+	case <-p.quit:
+		p.sendBytes.Add(-int64(len(payload)))
+	default:
+		p.sendBytes.Add(-int64(len(payload)))
+		go p.disconnect("send queue overflow")
+	}
+}
+
+// waitSendRoom blocks the peer's read loop while more than maxQueuedSendBytes are waiting to be written to it
+// (getdata answers): a peer asking for 50,000 blocks at once cannot make the node buffer gigabytes, it is served
+// as fast as it reads. False if the peer disconnected or did not drain within BlockTimeout.
+func (p *Peer) waitSendRoom() bool {
+	deadline := time.Now().Add(BlockTimeout)
+	for p.sendBytes.Load() > maxQueuedSendBytes || len(p.sendCh) > sendQueueSize/2 {
+		select {
+		case <-p.quit:
+			return false
+		case <-time.After(10 * time.Millisecond):
+		}
+		if time.Now().After(deadline) {
+			p.disconnect("not reading the data it requested")
+			return false
+		}
+	}
+	return true
+}
+
+func (p *Peer) writeLoop() {
+	defer p.s.wg.Done()
+	for {
+		select {
+		case <-p.quit:
+			return
+		case m := <-p.sendCh:
+			p.conn.SetWriteDeadline(time.Now().Add(2 * time.Minute))
+			err := WriteMessage(p.conn, p.s.p.Magic, m.Command, m.Payload)
+			p.sendBytes.Add(-int64(len(m.Payload)))
+			if err != nil {
+				p.disconnect("write: " + err.Error())
+				return
+			}
+			p.mu.Lock()
+			p.lastSend = time.Now()
+			p.bytesSent += uint64(headerLen + len(m.Payload))
+			p.mu.Unlock()
+		}
+	}
+}
+
+func (p *Peer) readLoop() {
+	defer p.s.wg.Done()
+	defer p.disconnect("read loop ended")
+	for {
+		if !p.ready.Load() {
+			p.conn.SetReadDeadline(time.Now().Add(HandshakeTimeout))
+		} else {
+			p.conn.SetReadDeadline(time.Now().Add(IdleTimeout))
+		}
+		m, err := ReadMessage(p.conn, p.s.p.Magic)
+		if err != nil {
+			if errors.Is(err, errBadChecksum) {
+				p.s.Misbehave(p, 10, "bad checksum")
+			} else if errors.Is(err, errBadMagic) || errors.Is(err, errTooLarge) {
+				p.s.Misbehave(p, 50, err.Error())
+			}
+			return
+		}
+		p.mu.Lock()
+		p.lastRecv = time.Now()
+		p.bytesRecv += uint64(headerLen + len(m.Payload))
+		p.mu.Unlock()
+		if err := p.handle(m); err != nil {
+			p.s.Misbehave(p, 20, fmt.Sprintf("malformed %s: %v", m.Command, err))
+		}
+		select {
+		case <-p.quit:
+			return
+		default:
+		}
+	}
+}
+
+func (p *Peer) sendVersion() {
+	v := &VersionMsg{Version: ProtocolVersion, Services: 1, Timestamp: time.Now().Unix(), Nonce: p.s.nonce,
+		UserAgent: p.s.cfg.UserAgent, StartHeight: int32(p.s.chain.Height()), ListenPort: p.s.listenPort()}
+	p.send("version", v.Encode())
+}
+
+func (p *Peer) knows(h types.Hash) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	_, ok := p.known[h]
+	return ok
+}
+
+func (p *Peer) markKnown(h types.Hash) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if _, ok := p.known[h]; ok {
+		return
+	}
+	p.known[h] = struct{}{}
+	p.knownOrder = append(p.knownOrder, h)
+	if len(p.knownOrder) > maxKnownInv {
+		drop := p.knownOrder[:len(p.knownOrder)/2]
+		for _, x := range drop {
+			delete(p.known, x)
+		}
+		p.knownOrder = append([]types.Hash(nil), p.knownOrder[len(p.knownOrder)/2:]...)
+	}
+}
+
+func (p *Peer) sendGetHeaders() {
+	loc := p.s.chain.Locator()
+	p.mu.Lock()
+	// Avoid flooding identical requests.
+	if loc[0] == p.lastLocator && time.Since(p.lastGHTime) < 2*time.Second {
+		p.mu.Unlock()
+		return
+	}
+	p.lastLocator, p.lastGHTime = loc[0], time.Now()
+	p.mu.Unlock()
+	p.send("getheaders", (&LocatorMsg{Locator: loc}).Encode())
+}
+
+func (p *Peer) maintain(ourHeight int64) {
+	p.mu.Lock()
+	now := time.Now()
+	idle := now.Sub(p.lastRecv)
+	var timedOut []types.Hash
+	for h, t := range p.inflight {
+		if now.Sub(t) > BlockTimeout {
+			timedOut = append(timedOut, h)
+			delete(p.inflight, h)
+		}
+	}
+	needPing := now.Sub(p.pingSent) > PingInterval
+	var nonce uint64
+	if needPing {
+		var nb [8]byte
+		rand.Read(nb[:])
+		nonce = binary.LittleEndian.Uint64(nb[:])
+		p.pingNonce, p.pingSent = nonce, now
+	}
+	ahead := p.bestHeight > ourHeight && len(p.queue) == 0 && len(p.inflight) == 0
+	p.mu.Unlock()
+	if idle > IdleTimeout {
+		p.disconnect("idle")
+		return
+	}
+	for _, h := range timedOut {
+		p.s.unclaim(h)
+	}
+	if len(timedOut) > 0 {
+		p.disconnect("block download stalled")
+		return
+	}
+	if needPing {
+		p.send("ping", encodeU64(nonce))
+	}
+	if ahead {
+		p.sendGetHeaders()
+	}
+}
+
+// ---- message handling
+
+func (p *Peer) handle(m *Message) error {
+	switch m.Command {
+	case "version":
+		return p.onVersion(m.Payload)
+	case "verack":
+		p.gotVerack.Store(true)
+		p.checkReady()
+		return nil
+	}
+	if !p.ready.Load() {
+		p.s.Misbehave(p, 10, "message before handshake: "+m.Command)
+		return nil
+	}
+	switch m.Command {
+	case "ping":
+		if _, err := decodeU64(m.Payload); err != nil {
+			return err
+		}
+		p.send("pong", m.Payload)
+	case "pong":
+		n, err := decodeU64(m.Payload)
+		if err != nil {
+			return err
+		}
+		p.mu.Lock()
+		if n == p.pingNonce {
+			p.pingRTT = time.Since(p.pingSent)
+		}
+		p.mu.Unlock()
+	case "getheaders":
+		lm, err := DecodeLocator(m.Payload)
+		if err != nil {
+			return err
+		}
+		from := p.s.chain.FindLocatorFork(lm.Locator)
+		hs := p.s.chain.MainHeaders(from, lm.Stop, MaxHeadersMsg)
+		p.send("headers", EncodeHeaders(hs))
+	case "getblocks":
+		lm, err := DecodeLocator(m.Payload)
+		if err != nil {
+			return err
+		}
+		from := p.s.chain.FindLocatorFork(lm.Locator)
+		var inv []InvVect
+		for _, h := range p.s.chain.MainChainHashes(from+1, 500) {
+			inv = append(inv, InvVect{Type: InvBlock, Hash: h})
+			if h == lm.Stop {
+				break
+			}
+		}
+		if len(inv) > 0 {
+			p.send("inv", EncodeInv(inv))
+		}
+	case "headers":
+		hs, err := DecodeHeaders(m.Payload)
+		if err != nil {
+			return err
+		}
+		p.onHeaders(hs)
+	case "inv":
+		items, err := DecodeInv(m.Payload)
+		if err != nil {
+			return err
+		}
+		p.onInv(items)
+	case "getdata":
+		items, err := DecodeInv(m.Payload)
+		if err != nil {
+			return err
+		}
+		p.onGetData(items)
+	case "block":
+		b, err := types.DeserializeBlock(bytes.NewReader(m.Payload))
+		if err != nil {
+			return err
+		}
+		p.onBlock(b)
+	case "tx":
+		tx, err := types.DeserializeTx(bytes.NewReader(m.Payload))
+		if err != nil {
+			return err
+		}
+		p.onTx(tx)
+	case "addr":
+		as, err := DecodeAddr(m.Payload)
+		if err != nil {
+			return err
+		}
+		p.onAddr(as)
+	case "getaddr":
+		// Answered once per connection and only to inbound peers (limits address-book fingerprinting).
+		if p.inbound && p.sentAddr.CompareAndSwap(false, true) {
+			if as := p.s.knownAddrs(MaxAddrMsg); len(as) > 0 {
+				p.send("addr", EncodeAddr(as))
+			}
+		}
+	case "mempool":
+		p.onMempool()
+	case "notfound":
+		items, err := DecodeInv(m.Payload)
+		if err != nil {
+			return err
+		}
+		p.onNotFound(items)
+	default:
+		// Unknown commands are ignored (forward compatibility).
+	}
+	return nil
+}
+
+func (p *Peer) onVersion(b []byte) error {
+	if p.gotVersion.Load() {
+		p.s.Misbehave(p, 1, "duplicate version")
+		return nil
+	}
+	v, err := DecodeVersion(b)
+	if err != nil {
+		return err
+	}
+	if v.Nonce == p.s.nonce {
+		p.s.avoidDial(p.dialAddr, 365*24*time.Hour)
+		p.disconnect("connected to self")
+		return nil
+	}
+	p.remoteNonce.Store(v.Nonce)
+	if drop := p.s.duplicateToDrop(p, v.Nonce); drop != nil {
+		p.s.avoidDial(drop.dialAddr, 10*time.Minute)
+		drop.disconnect("duplicate connection to the same node")
+		if drop == p {
+			return nil
+		}
+	}
+	if v.Version < 1 {
+		p.disconnect("obsolete protocol version")
+		return nil
+	}
+	p.mu.Lock()
+	p.version = v
+	p.bestHeight = int64(v.StartHeight)
+	if v.ListenPort != 0 {
+		if ip := net.ParseIP(hostOf(p.addr)); ip != nil {
+			p.listenAddr = &NetAddr{Time: uint32(time.Now().Unix()), Services: v.Services, IP: ip, Port: v.ListenPort}
+		}
+	}
+	p.mu.Unlock()
+	p.s.mu.Lock()
+	p.s.offsets[p.id] = v.Timestamp - time.Now().Unix()
+	p.s.mu.Unlock()
+	p.gotVersion.Store(true)
+	p.send("verack", nil)
+	p.checkReady()
+	return nil
+}
+
+func (p *Peer) checkReady() {
+	if p.ready.Load() || !p.gotVersion.Load() || !p.gotVerack.Load() {
+		return
+	}
+	p.ready.Store(true)
+	p.s.log.Printf("p2p: peer %d connected (%s, inbound=%v, height %d)", p.id, p.addr, p.inbound, p.bestHeight)
+	if !p.inbound {
+		p.s.markGood(p.dialAddr)
+		if len(p.s.cfg.Connect) == 0 && (p.oneShot || p.s.AddrCount() < maxAddrBook/2) {
+			p.send("getaddr", nil)
+		}
+	}
+	if p.oneShot {
+		return // seed node: only addresses are wanted
+	}
+	if as := p.s.knownAddrs(MaxAddrMsg); len(as) > 0 && len(p.s.cfg.Connect) == 0 {
+		p.send("addr", EncodeAddr(as))
+	}
+	p.sendGetHeaders()
+}
+
+// onAddr stores gossiped addresses and relays small announcements of new addresses to two other peers.
+func (p *Peer) onAddr(as []NetAddr) {
+	if len(p.s.cfg.Connect) > 0 {
+		return
+	}
+	// Each new address may scan the whole book for an eviction under the server lock: rate limit what a peer can
+	// make us process (a reply to our own getaddr included: the bucket starts full).
+	relay := len(as) <= 10
+	if n := p.takeAddrBudget(len(as), time.Now()); n < len(as) {
+		as = as[:n]
+	}
+	fresh := p.s.addAddrs(as)
+	if p.oneShot {
+		p.disconnect("seed node: addresses received")
+		return
+	}
+	if !relay || len(fresh) == 0 {
+		return
+	}
+	n := 0
+	for _, o := range p.s.Peers() {
+		if o == p || o.oneShot {
+			continue
+		}
+		o.send("addr", EncodeAddr(fresh))
+		if n++; n == 2 {
+			break
+		}
+	}
+}
+
+// onMempool answers a BIP35 "mempool" request with inv messages of every pooled transaction.
+func (p *Peer) onMempool() {
+	if p.s.mp == nil {
+		return
+	}
+	var inv []InvVect
+	for _, d := range p.s.mp.Txs() {
+		p.markKnown(d.ID)
+		inv = append(inv, InvVect{Type: InvTx, Hash: d.ID})
+		if len(inv) == MaxInvMsg {
+			p.send("inv", EncodeInv(inv))
+			inv = nil
+		}
+	}
+	if len(inv) > 0 {
+		p.send("inv", EncodeInv(inv))
+	}
+}
+
+// onNotFound releases blocks the peer cannot serve (pruned, reorged away) so they are fetched elsewhere.
+func (p *Peer) onNotFound(items []InvVect) {
+	freed := false
+	for _, it := range items {
+		if it.Type != InvBlock {
+			continue
+		}
+		p.mu.Lock()
+		_, ok := p.inflight[it.Hash]
+		delete(p.inflight, it.Hash)
+		p.mu.Unlock()
+		if ok {
+			p.s.unclaim(it.Hash)
+			freed = true
+		}
+	}
+	if !freed {
+		return
+	}
+	for _, o := range p.s.Peers() {
+		if o != p {
+			o.mu.Lock()
+			o.lastLocator = types.Hash{}
+			o.mu.Unlock()
+			o.sendGetHeaders()
+		}
+	}
+	p.requestBlocks()
+}
+
+func (p *Peer) onHeaders(hs []types.Header) {
+	if len(hs) == 0 {
+		return
+	}
+	var prevHeight int64 = -1
+	var prev types.Hash
+	added := 0
+	for i := range hs {
+		h := &hs[i]
+		hash := h.Hash()
+		if i == 0 {
+			ph, ok := p.s.headerHeight(h.PrevBlock)
+			if !ok {
+				// Not connecting to anything we know: ask again from our locator.
+				p.s.Misbehave(p, 5, "unconnected headers")
+				p.sendGetHeaders()
+				return
+			}
+			prevHeight = ph
+		} else if h.PrevBlock != prev {
+			p.s.Misbehave(p, 20, "non-continuous headers")
+			return
+		}
+		if !h.IsAuxPow() {
+			// Direct blocks: the PoW is verifiable from the header alone.
+			if err := consensus.CheckHeaderPow(h, nil, p.s.p); err != nil {
+				p.s.Misbehave(p, 100, "header with invalid pow: "+err.Error())
+				return
+			}
+		}
+		height := prevHeight + 1
+		p.s.setHeaderHeight(hash, height)
+		p.markKnown(hash)
+		if !p.s.chain.IsKnown(hash) {
+			p.mu.Lock()
+			full := len(p.queue) >= maxQueuedBlocks
+			if !full {
+				p.queue = append(p.queue, hash)
+			} else if height > p.bestHeight {
+				p.bestHeight = height // so maintain() resumes the header sync once the queue is empty
+			}
+			p.mu.Unlock()
+			if full {
+				// Download queue full: stop here; maintain() asks for headers again once it has drained.
+				p.requestBlocks()
+				return
+			}
+			added++
+		}
+		prev, prevHeight = hash, height
+	}
+	p.mu.Lock()
+	if prevHeight > p.bestHeight {
+		p.bestHeight = prevHeight
+	}
+	p.mu.Unlock()
+	if len(hs) == MaxHeadersMsg {
+		loc := append([]types.Hash{prev}, p.s.chain.Locator()...)
+		if len(loc) > MaxLocator {
+			loc = loc[:MaxLocator]
+		}
+		p.send("getheaders", (&LocatorMsg{Locator: loc}).Encode())
+	}
+	p.requestBlocks()
+}
+
+func (p *Peer) requestBlocks() {
+	var want []InvVect
+	p.mu.Lock()
+	for len(p.inflight) < MaxInFlightPerPeer && len(p.queue) > 0 {
+		h := p.queue[0]
+		p.queue = p.queue[1:]
+		if p.s.chain.IsKnown(h) {
+			continue
+		}
+		if !p.s.claim(h, p.id) {
+			continue
+		}
+		p.inflight[h] = time.Now()
+		want = append(want, InvVect{Type: InvBlock, Hash: h})
+	}
+	p.mu.Unlock()
+	if len(want) > 0 {
+		p.send("getdata", EncodeInv(want))
+	}
+}
+
+func (p *Peer) onInv(items []InvVect) {
+	var txs []InvVect
+	needHeaders := false
+	for _, it := range items {
+		p.markKnown(it.Hash)
+		switch it.Type {
+		case InvBlock:
+			if !p.s.chain.IsKnown(it.Hash) {
+				needHeaders = true
+			} else if p.s.chain.IsOrphan(it.Hash) {
+				needHeaders = true
+			}
+		case InvTx:
+			if p.s.mp != nil && !p.s.mp.Has(it.Hash) && !p.s.mp.HaveOrphan(it.Hash) {
+				txs = append(txs, it)
+			}
+		}
+	}
+	if needHeaders {
+		p.mu.Lock()
+		p.lastLocator = types.Hash{} // force
+		p.mu.Unlock()
+		p.sendGetHeaders()
+	}
+	if len(txs) > 0 {
+		p.send("getdata", EncodeInv(txs))
+	}
+}
+
+func (p *Peer) onGetData(items []InvVect) {
+	var missing []InvVect
+	for _, it := range items {
+		switch it.Type {
+		case InvBlock:
+			if !p.waitSendRoom() {
+				return
+			}
+			raw, err := p.s.chain.Store().GetBlockBytes(it.Hash)
+			if err != nil {
+				missing = append(missing, it) // unknown or pruned
+				continue
+			}
+			p.markKnown(it.Hash)
+			p.send("block", raw)
+		case InvTx:
+			var tx *types.Tx
+			if p.s.mp != nil {
+				tx = p.s.mp.Get(it.Hash)
+			}
+			if tx == nil {
+				missing = append(missing, it)
+				continue
+			}
+			p.markKnown(it.Hash)
+			p.send("tx", tx.Bytes())
+		default:
+			missing = append(missing, it)
+		}
+	}
+	if len(missing) > 0 {
+		p.send("notfound", EncodeInv(missing))
+	}
+}
+
+func (p *Peer) onBlock(b *types.Block) {
+	h := b.Hash()
+	p.markKnown(h)
+	p.mu.Lock()
+	delete(p.inflight, h)
+	p.mu.Unlock()
+	p.s.unclaim(h)
+	if seed, class := p.s.chain.ClassifyRandomX(b); class == chain.RandomXBestChain || class == chain.RandomXSideBranch {
+		if !p.admitRandomXKey(seed, class) {
+			p.requestBlocks()
+			return
+		}
+	}
+	err := p.s.chain.ProcessBlock(b)
+	switch {
+	case err == nil:
+	case errors.Is(err, chain.ErrDuplicate), errors.Is(err, chain.ErrRandomXDeferred):
+	case errors.Is(err, chain.ErrOrphan):
+		p.mu.Lock()
+		p.lastLocator = types.Hash{}
+		p.mu.Unlock()
+		p.sendGetHeaders()
+	default:
+		p.s.log.Printf("p2p: block %s from peer %d rejected: %v", h, p.id, err)
+		p.s.Misbehave(p, chain.BanScore(err), "invalid block: "+err.Error())
+	}
+	p.requestBlocks()
+}
+
+// RandomX DoS policy, per peer (pow/randomx/DESIGN.md rule B.4): a peer may offer one unknown seed key per
+// RandomXKeyWindow; a second one costs RandomXKeyScore misbehaviour and its unknown-key randomx blocks are ignored
+// for RandomXKeyWindow. Best-chain blocks during initial block download are exempt (a syncing node meets one new
+// key per Monero epoch it downloads).
+const (
+	RandomXKeyWindow = time.Hour
+	RandomXKeyScore  = 50
+)
+
+// admitRandomXKey records an unknown seed key offered by p; false = drop the block (no RandomX work).
+func (p *Peer) admitRandomXKey(seed types.Hash, class chain.RandomXClass) bool {
+	if class == chain.RandomXBestChain && p.s.chain.InitialDownload() {
+		return true
+	}
+	now := time.Now()
+	p.mu.Lock()
+	if now.Before(p.rxMutedUntil) {
+		p.mu.Unlock()
+		p.s.log.Printf("p2p: peer %d: randomx block with unknown seed key ignored (muted)", p.id)
+		return false
+	}
+	if p.rxKeys == nil {
+		p.rxKeys = map[types.Hash]time.Time{}
+	}
+	for k, t := range p.rxKeys {
+		if now.Sub(t) > RandomXKeyWindow {
+			delete(p.rxKeys, k)
+		}
+	}
+	if _, ok := p.rxKeys[seed]; !ok {
+		p.rxKeys[seed] = now
+	}
+	over := len(p.rxKeys) > 1
+	if over {
+		delete(p.rxKeys, seed)
+		p.rxMutedUntil = now.Add(RandomXKeyWindow)
+	}
+	p.mu.Unlock()
+	if over {
+		p.s.Misbehave(p, RandomXKeyScore, fmt.Sprintf("more than one unknown randomx seed key per hour (%s, %s)", seed, class))
+		return false
+	}
+	return true
+}
+
+func (p *Peer) onTx(tx *types.Tx) {
+	id := tx.TxID()
+	p.markKnown(id)
+	if p.s.mp == nil {
+		return
+	}
+	missing, err := p.s.mp.ProcessTx(tx, p.id)
+	if errors.Is(err, mempool.ErrOrphanTx) {
+		// Ask the relaying peer for the parents we lack.
+		var want []InvVect
+		for _, h := range missing {
+			if !p.s.mp.Has(h) && !p.s.mp.HaveOrphan(h) {
+				want = append(want, InvVect{Type: InvTx, Hash: h})
+			}
+		}
+		if len(want) > 0 {
+			p.send("getdata", EncodeInv(want))
+		}
+		return
+	}
+	if err == nil || errors.Is(err, mempool.ErrDuplicate) || errors.Is(err, mempool.ErrMissing) ||
+		errors.Is(err, mempool.ErrInChain) || errors.Is(err, mempool.ErrConflict) || errors.Is(err, mempool.ErrLowFee) ||
+		errors.Is(err, mempool.ErrFull) || errors.Is(err, mempool.ErrNonStandard) {
+		return
+	}
+	// Consensus-invalid transaction (bad signature, malformed values...).
+	p.s.Misbehave(p, 10, "invalid tx: "+err.Error())
+}
+
+// avoidDial stops the connection manager from dialing a gossiped address (static -connect/-addnode entries are
+// always retried).
+func (s *Server) avoidDial(addr string, d time.Duration) {
+	if addr == "" {
+		return
+	}
+	if _, static := indexOf(s.cfg.Connect, addr); static {
+		return
+	}
+	if _, static := indexOf(s.cfg.AddNode, addr); static {
+		return
+	}
+	s.mu.Lock()
+	s.noDial[addr] = time.Now().Add(d)
+	delete(s.addrs, addr)
+	s.mu.Unlock()
+}
+
+// duplicateToDrop: if another connection to the same node (same version nonce) exists, returns the one to close.
+// Both ends decide identically: keep the link initiated by the node with the lower nonce; if both links were
+// initiated by the same node, close the newer one (p).
+func (s *Server) duplicateToDrop(p *Peer, nonce uint64) *Peer {
+	s.mu.Lock()
+	var q *Peer
+	for _, x := range s.peers {
+		if x != p && x.remoteNonce.Load() == nonce {
+			q = x
+			break
+		}
+	}
+	s.mu.Unlock()
+	if q == nil {
+		return nil
+	}
+	initiator := func(x *Peer) uint64 {
+		if x.inbound {
+			return nonce
+		}
+		return s.nonce
+	}
+	if ip, iq := initiator(p), initiator(q); ip != iq && ip < iq {
+		return q
+	}
+	return p
+}

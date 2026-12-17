@@ -1,0 +1,122 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GOTOOLCHAIN: local
+  CGO_ENABLED: "0"
+
+jobs:
+  test:
+    name: vet + test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        if: runner.os == 'Linux'
+        run: |
+          out="$(gofmt -l .)"
+          if [ -n "$out" ]; then echo "gofmt needed:"; echo "$out"; exit 1; fi
+      - name: docs/rpc.md in sync with the RPC help table
+        if: runner.os == 'Linux'
+        run: go run ./tools/rpcdoc -check
+      - name: go mod verify
+        run: go mod verify
+      - name: go vet
+        run: go vet ./...
+      - name: go test
+        run: go test -p 2 -timeout 45m ./...
+
+  race:
+    name: race detector (linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      CGO_ENABLED: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: go test -race
+        run: go test -race -p 2 -timeout 80m ./...
+
+  integration:
+    name: integration (3-node regtest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: go test -tags integration
+        run: go test -tags integration -p 1 -timeout 30m ./tools/integration/
+
+  build:
+    name: build ${{ matrix.goos }}/${{ matrix.goarch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        goos: [windows, linux, darwin]
+        goarch: [amd64, arm64]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: build the four release binaries
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          ext=""; [ "$GOOS" = windows ] && ext=".exe"
+          for c in veiniumd veinium-cli veinium-explorer veinium-wallet; do
+            ld="-s -w -buildid= -X vein/internal/version.Version=0.0.0-ci"
+            [ "$GOOS" = windows ] && [ "$c" = veinium-wallet ] && ld="$ld -H windowsgui"
+            go build -trimpath -buildvcs=false -ldflags "$ld" -o "out/$c$ext" "./cmd/$c"
+          done
+          ls -l out
+
+  reproducible:
+    name: reproducible release (two builds, same SHA-256)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    needs: [build]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: scripts/release.sh with VERIFY=1
+        run: |
+          version="0.0.0-ci"
+          case "$GITHUB_REF" in refs/tags/v*) version="${GITHUB_REF#refs/tags/v}" ;; esac
+          OUT_DIR="$RUNNER_TEMP/release" VERIFY=1 bash scripts/release.sh "$version"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-unsigned
+          path: ${{ runner.temp }}/release/
+          retention-days: 14

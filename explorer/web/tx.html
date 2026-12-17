@@ -1,0 +1,22 @@
+{{define "content"}}{{with .Data}}
+<div class="page-head">
+  <div>
+    <span class="eyebrow">Transaction</span>
+    <h1 class="h1">{{if .Coinbase}}Coinbase{{else}}Transfer{{end}}
+      {{if .Mempool}}<span class="tag">unconfirmed</span>{{end}}</h1>
+    <div class="hash-line"><span class="mono break" id="txid">{{.TxID}}</span><button class="copy" data-copy="{{.TxID}}" type="button" aria-label="Copy transaction id">copy</button></div>
+  </div>
+</div>
+<section class="card">
+  <dl class="rows">
+    <div><dt>Status</dt><dd>{{if .Mempool}}in mempool{{else}}{{num .Confirmations}} confirmation(s){{end}}</dd></div>
+    {{if .BlockHash}}<div><dt>Block</dt><dd>{{if ge .BlockHeight 0}}<a href="/block/{{.BlockHeight}}">#{{num .BlockHeight}}</a>{{else}}<a class="mono break" href="/block/{{.BlockHash}}">{{.BlockHash}}</a>{{end}}</dd></div>{{end}}
+    {{if .Time}}<div><dt>Time</dt><dd><span data-ts="{{.Time}}">{{ago .Time}}</span> <span class="muted">· {{utc .Time}}</span></dd></div>{{end}}
+    <div><dt>Total output</dt><dd class="gold big">{{vnm .Total}} VNM</dd></div>
+    {{if not .Coinbase}}<div><dt>Fee</dt><dd class="gold">{{vnm .Fee}} VNM</dd></div>{{end}}
+    <div><dt>Size</dt><dd>{{num .Size}} bytes</dd></div>
+  </dl>
+</section>
+{{template "txcard" .}}
+<p class="muted small"><a href="/api/tx/{{.TxID}}">JSON</a></p>
+{{end}}{{end}}

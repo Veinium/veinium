@@ -1,0 +1,22 @@
+/bin/
+*.exe
+/data/
+/dist/
+/reports/
+
+# Secrets: never commit keys, wallets or credentials (the release PUBLIC key, RELEASE-SIGNING-KEY.pub, is tracked).
+/secrets/
+*.key
+*.pem
+*.p12
+*.pfx
+*.seed
+*-signing.key
+*.priv
+.env
+.env.*
+.cookie
+wallet.dat
+wallet*.json
+veinium.conf
+!docs/examples/veinium.conf

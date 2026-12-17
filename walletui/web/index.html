@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Veinium Wallet</title>
+<link rel="icon" type="image/png" href="/static/favicon-32.png">
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/i18n.js" defer></script>
+<script src="/static/app.js" defer></script>
+</head>
+<body class="booting">
+<svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-overview" viewBox="0 0 24 24"><path d="M3 12 12 4l9 8"/><path d="M5 10.5V20h5v-5.5h4V20h5v-9.5"/></symbol>
+  <symbol id="i-receive" viewBox="0 0 24 24"><path d="M12 4v12"/><path d="m6.5 10.5 5.5 5.5 5.5-5.5"/><path d="M4 20h16"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 20V8"/><path d="m6.5 13.5 5.5-5.5 5.5 5.5"/><path d="M4 4h16"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.5c0 4.6 3.1 8.2 7.5 9.5 4.4-1.3 7.5-4.9 7.5-9.5V6L12 3Z"/><path d="m9 12 2.2 2.2L15.5 10"/></symbol>
+  <symbol id="i-pick" viewBox="0 0 24 24"><path d="M14.5 4.5c2.6.4 4.6 2.4 5 5"/><path d="M5 19 15.5 8.5"/><path d="M12.5 5.5 18.5 11.5"/><path d="M4 7c3-3.5 9-4.5 13-1M17 20c3.5-3 4.5-9 1-13"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.7-1.5"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.3 7.2a8 8 0 1 0 11.4 0"/></symbol>
+  <symbol id="i-in" viewBox="0 0 24 24"><path d="M17 7 7 17"/><path d="M7 9v8h8"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></symbol>
+  <symbol id="i-gem" viewBox="0 0 24 24"><path d="M6 4h12l3 5-9 11L3 9l3-5Z"/><path d="M3 9h18M9 4l3 16 3-16"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/></symbol>
+  <symbol id="i-qr" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6"/><rect x="14" y="4" width="6" height="6"/><rect x="4" y="14" width="6" height="6"/><path d="M14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></symbol>
+</svg>
+
+<div class="app">
+  <aside class="side">
+    <div class="brand">
+      <img class="brand-logo" src="/static/logo-96.png" alt="" width="64" height="64">
+      <div class="brand-text">
+        <div class="brand-name">VEINIUM</div>
+        <div class="brand-sub" data-i18n="brand.sub">Wallet</div>
+      </div>
+    </div>
+    <nav class="nav">
+      <a href="#overview" data-page="overview"><svg><use href="#i-overview"/></svg><span data-i18n="nav.overview">Overview</span></a>
+      <a href="#send" data-page="send"><svg><use href="#i-send"/></svg><span data-i18n="nav.send">Send</span></a>
+      <a href="#receive" data-page="receive"><svg><use href="#i-receive"/></svg><span data-i18n="nav.receive">Receive</span></a>
+      <a href="#transactions" data-page="transactions"><svg><use href="#i-history"/></svg><span data-i18n="nav.transactions">Transactions</span></a>
+      <a href="#security" data-page="security"><svg><use href="#i-shield"/></svg><span data-i18n="nav.security">Security</span></a>
+      <a href="#mining" data-page="mining"><svg><use href="#i-pick"/></svg><span data-i18n="nav.mining">Mining</span></a>
+    </nav>
+    <div class="side-foot">
+      <div class="engrave-rule"></div>
+      <div class="side-meta">
+        <div><span data-i18n="foot.node">Node</span> <b id="foot-node">–</b></div>
+        <div><span data-i18n="foot.height">Height</span> <b id="foot-height">–</b></div>
+        <div class="muted small" id="foot-version"></div>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="top">
+      <h1 class="page-title" id="page-title">Overview</h1>
+      <div class="top-tools">
+        <span class="netbadge hidden" id="netbadge"></span>
+        <span class="pill" id="sync-pill"><i class="dot"></i><span id="sync-text">…</span></span>
+        <button class="pill pill-btn hidden" id="lock-pill" type="button"><svg><use href="#i-lock"/></svg><span id="lock-text"></span></button>
+        <div class="lang" role="group" aria-label="Language">
+          <button type="button" data-lang="en">EN</button><button type="button" data-lang="fr">FR</button>
+        </div>
+        <button class="icon-btn" id="quit-btn" type="button" data-i18n-title="top.quit" title="Quit"><svg><use href="#i-power"/></svg></button>
+      </div>
+    </header>
+
+    <div class="banner hidden" id="node-banner">
+      <div class="banner-text">
+        <b data-i18n="node.down.title">The Veinium node does not answer.</b>
+        <span id="node-banner-detail" data-i18n="node.down.text">Start veiniumd, or let the wallet run one for you.</span>
+      </div>
+      <div class="banner-actions">
+        <label class="check hidden" id="runnode-pref-wrap"><input type="checkbox" id="runnode-pref"><span data-i18n="node.remember">Start it automatically next time</span></label>
+        <button class="btn btn-gold hidden" id="runnode-btn" type="button" data-i18n="node.run">Run a node for me</button>
+      </div>
+    </div>
+
+    <!-- OVERVIEW -->
+    <section class="page" id="page-overview">
+      <div class="grid g-hero">
+        <div class="card hero">
+          <div class="guilloche" aria-hidden="true"></div>
+          <div class="card-label" data-i18n="ov.total">Total balance</div>
+          <div class="hero-amount"><span id="ov-total" class="metal-text">–</span><span class="unit">VNM</span></div>
+          <div class="hero-split">
+            <div><div class="k" data-i18n="ov.available">Available</div><div class="v" id="ov-available">–</div></div>
+            <div><div class="k" data-i18n="ov.pending">Pending</div><div class="v" id="ov-pending">–</div></div>
+            <div><div class="k" data-i18n="ov.immature">Immature (mined)</div><div class="v" id="ov-immature">–</div></div>
+          </div>
+          <div class="hero-actions">
+            <a class="btn btn-gold" href="#send"><svg><use href="#i-send"/></svg><span data-i18n="nav.send">Send</span></a>
+            <a class="btn btn-plat" href="#receive"><svg><use href="#i-receive"/></svg><span data-i18n="nav.receive">Receive</span></a>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2 data-i18n="ov.network">Network</h2><span class="muted small" id="ov-sub"></span></div>
+          <div class="sync">
+            <div class="sync-row"><span data-i18n="ov.sync">Synchronisation</span><b id="ov-sync-pct">–</b></div>
+            <div class="bar"><i id="ov-sync-bar"></i></div>
+            <div class="sync-row muted small"><span id="ov-blocks">–</span><span id="ov-tipage"></span></div>
+          </div>
+          <dl class="kv">
+            <dt data-i18n="ov.height">Chain height</dt><dd id="ov-height">–</dd>
+            <dt data-i18n="ov.peers">Peers</dt><dd id="ov-peers">–</dd>
+            <dt data-i18n="ov.final">Final (multi-hardware)</dt><dd id="ov-final">–</dd>
+            <dt data-i18n="ov.mempool">Mempool</dt><dd id="ov-mempool">–</dd>
+          </dl>
+        </div>
+      </div>
+      <div class="grid g-2">
+        <div class="card">
+          <div class="card-head"><h2 data-i18n="ov.algos">Algorithms</h2><span class="muted small" data-i18n="ov.algos.sub">three hardware families secure each block</span></div>
+          <div class="algos" id="ov-algos"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2 data-i18n="ov.recent">Recent activity</h2><a class="link small" href="#transactions" data-i18n="ov.all">See all</a></div>
+          <div class="txlist" id="ov-recent"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SEND -->
+    <section class="page" id="page-send">
+      <div class="grid g-send">
+        <div class="card">
+          <div class="card-head"><h2 data-i18n="send.title">Send VNM</h2></div>
+          <form id="send-form" class="form" autocomplete="off" novalidate>
+            <label class="field">
+              <span class="field-label" data-i18n="send.to">Pay to</span>
+              <div class="input-wrap">
+                <input id="send-addr" class="mono" spellcheck="false" maxlength="128" data-i18n-ph="send.to.ph" placeholder="Veinium address">
+                <span class="addr-state" id="send-addr-state"></span>
+              </div>
+              <span class="hint" id="send-addr-hint"></span>
+            </label>
+            <label class="field">
+              <span class="field-label" data-i18n="send.amount">Amount</span>
+              <div class="input-wrap">
+                <input id="send-amount" inputmode="decimal" maxlength="24" placeholder="0.00">
+                <span class="suffix">VNM</span>
+                <button type="button" class="mini-btn" id="send-max" data-i18n="send.max">Max</button>
+              </div>
+              <span class="hint" id="send-amount-hint"></span>
+            </label>
+            <div class="fee-box">
+              <div><span data-i18n="send.fee">Network fee</span> <b id="send-fee">–</b></div>
+              <div class="muted small" id="send-fee-detail"></div>
+            </div>
+            <div class="form-actions">
+              <button class="btn btn-gold" type="submit" id="send-review" data-i18n="send.review">Review payment</button>
+            </div>
+            <div class="form-error" id="send-error"></div>
+          </form>
+        </div>
+        <div class="card card-quiet">
+          <div class="card-head"><h2 data-i18n="send.avail">Available</h2></div>
+          <div class="big-num"><span id="send-available" class="metal-text">–</span> <span class="unit">VNM</span></div>
+          <p class="muted" data-i18n="send.note">Payments are final once confirmed. Always check the first and last characters of the address with your recipient.</p>
+          <div class="engrave-rule"></div>
+          <div class="sent-result hidden" id="send-result">
+            <div class="ok-seal"><svg><use href="#i-gem"/></svg></div>
+            <div class="sent-title" data-i18n="send.sent">Payment sent</div>
+            <div class="mono small break" id="send-txid"></div>
+            <div class="row-actions">
+              <button class="btn btn-plat btn-sm" type="button" id="send-copy-txid"><svg><use href="#i-copy"/></svg><span data-i18n="common.copy">Copy</span></button>
+              <button class="btn btn-plat btn-sm" type="button" id="send-view-tx" data-i18n="send.view">View details</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RECEIVE -->
+    <section class="page" id="page-receive">
+      <div class="grid g-recv">
+        <div class="card medal-card">
+          <div class="medal">
+            <div class="medal-ring"><img id="recv-qr" alt="QR code" class="qr hidden"><div class="qr-empty" id="recv-qr-empty" data-i18n="recv.none">Create an address to receive VNM</div></div>
+          </div>
+          <div class="recv-addr">
+            <div class="card-label" id="recv-label-show" data-i18n="recv.your">Your address</div>
+            <div class="mono addr-big break" id="recv-address">–</div>
+            <div class="row-actions">
+              <button class="btn btn-gold btn-sm" type="button" id="recv-copy"><svg><use href="#i-copy"/></svg><span data-i18n="recv.copy">Copy address</span></button>
+              <button class="btn btn-plat btn-sm" type="button" id="recv-copy-uri" data-i18n="recv.copyuri">Copy payment link</button>
+            </div>
+            <label class="field field-inline">
+              <span class="field-label" data-i18n="recv.request">Request an amount (optional)</span>
+              <div class="input-wrap"><input id="recv-amount" inputmode="decimal" maxlength="24" placeholder="0.00"><span class="suffix">VNM</span></div>
+            </label>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2 data-i18n="recv.new">New address</h2></div>
+          <form id="recv-form" class="form" autocomplete="off">
+            <label class="field">
+              <span class="field-label" data-i18n="recv.label">Label</span>
+              <input id="recv-new-label" maxlength="64" data-i18n-ph="recv.label.ph" placeholder="e.g. Savings, Pool payouts">
+            </label>
+            <div class="form-actions"><button class="btn btn-gold" type="submit" data-i18n="recv.create">Create address</button></div>
+            <div class="form-error" id="recv-error"></div>
+          </form>
+          <p class="muted small" data-i18n="recv.tip">Use a fresh address for every payer: it keeps your history private and your labels meaningful.</p>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2 data-i18n="recv.list">Your addresses</h2><span class="muted small" id="recv-count"></span></div>
+        <div class="table-wrap">
+          <table class="table" id="recv-table">
+            <thead><tr><th data-i18n="recv.th.label">Label</th><th data-i18n="recv.th.address">Address</th><th class="num" data-i18n="recv.th.received">Received</th><th class="num" data-i18n="recv.th.balance">Balance</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TRANSACTIONS -->
+    <section class="page" id="page-transactions">
+      <div class="card">
+        <div class="toolbar">
+          <div class="chips" id="tx-filters">
+            <button type="button" data-f="all" class="on" data-i18n="tx.f.all">All</button>
+            <button type="button" data-f="received" data-i18n="tx.f.received">Received</button>
+            <button type="button" data-f="sent" data-i18n="tx.f.sent">Sent</button>
+            <button type="button" data-f="mined" data-i18n="tx.f.mined">Mined</button>
+            <button type="button" data-f="pending" data-i18n="tx.f.pending">Pending</button>
+          </div>
+          <input id="tx-search" class="search" maxlength="128" data-i18n-ph="tx.search" placeholder="Search address, label or txid">
+        </div>
+        <div class="table-wrap">
+          <table class="table table-click" id="tx-table">
+            <thead><tr><th data-i18n="tx.th.date">Date</th><th data-i18n="tx.th.type">Type</th><th data-i18n="tx.th.detail">Label / address</th><th class="num" data-i18n="tx.th.amount">Amount (VNM)</th><th class="num" data-i18n="tx.th.status">Status</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="empty hidden" id="tx-empty" data-i18n="tx.empty">No transaction yet.</div>
+        <div class="pager">
+          <button class="btn btn-plat btn-sm" type="button" id="tx-prev" data-i18n="tx.newer">Newer</button>
+          <span class="muted small" id="tx-page"></span>
+          <button class="btn btn-plat btn-sm" type="button" id="tx-next" data-i18n="tx.older">Older</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECURITY -->
+    <section class="page" id="page-security">
+      <div class="grid g-2">
+        <div class="card">
+          <div class="card-head"><h2 data-i18n="sec.status">Wallet protection</h2></div>
+          <div class="sec-status">
+            <div class="sec-seal" id="sec-seal"><svg><use href="#i-shield"/></svg></div>
+            <div>
+              <div class="sec-title" id="sec-title">–</div>
+              <div class="muted" id="sec-detail"></div>
+            </div>
+          </div>
+          <!-- not encrypted -->
+          <form class="form hidden" id="enc-form" autocomplete="off">
+            <p class="warn" data-i18n="sec.enc.warn">Choose a long passphrase you will never forget. Without it, nobody — not even the Veinium developers — can recover your coins.</p>
+            <label class="field"><span class="field-label" data-i18n="sec.pass">Passphrase</span><input type="password" id="enc-pass" autocomplete="new-password" maxlength="1024"></label>
+            <div class="strength"><i id="enc-strength"></i></div>
+            <label class="field"><span class="field-label" data-i18n="sec.pass2">Repeat the passphrase</span><input type="password" id="enc-pass2" autocomplete="new-password" maxlength="1024"></label>
+            <label class="check"><input type="checkbox" id="enc-ack"><span data-i18n="sec.enc.ack">I understand that a lost passphrase means lost funds.</span></label>
+            <div class="form-actions"><button class="btn btn-gold" type="submit" data-i18n="sec.enc.btn">Encrypt wallet</button></div>
+            <div class="form-error" id="enc-error"></div>
+          </form>
+          <!-- encrypted -->
+          <form class="form hidden" id="unlock-form" autocomplete="off">
+            <label class="field"><span class="field-label" data-i18n="sec.pass">Passphrase</span><input type="password" id="unlock-pass" autocomplete="current-password" maxlength="1024"></label>
+            <label class="field"><span class="field-label" data-i18n="sec.duration">Unlock for</span>
+              <select id="unlock-time">
+                <option value="60" data-i18n="sec.d1">1 minute</option>
+                <option value="300" selected data-i18n="sec.d5">5 minutes</option>
+                <option value="900" data-i18n="sec.d15">15 minutes</option>
+                <option value="3600" data-i18n="sec.d60">1 hour</option>
+              </select>
+            </label>
+            <div class="form-actions">
+              <button class="btn btn-gold" type="submit" id="unlock-btn"><svg><use href="#i-unlock"/></svg><span data-i18n="sec.unlock">Unlock</span></button>
+              <button class="btn btn-plat hidden" type="button" id="lock-btn"><svg><use href="#i-lock"/></svg><span data-i18n="sec.lock">Lock now</span></button>
+            </div>
+            <div class="form-error" id="unlock-error"></div>
+          </form>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2 data-i18n="sec.backup">Backup</h2></div>
+          <p class="muted" data-i18n="sec.backup.text">A backup is a copy of wallet.dat. Keep it offline, on a drive you control. Make a new one after encrypting or changing the passphrase.</p>
+          <form class="form" id="backup-form" autocomplete="off">
+            <label class="field"><span class="field-label" data-i18n="sec.backup.dest">Destination</span>
+              <div class="input-wrap">
+                <input id="backup-path" class="mono" spellcheck="false" maxlength="1024" data-i18n-ph="sec.backup.ph" placeholder="D:\Backups\veinium-wallet.dat">
+                <button type="button" class="mini-btn hidden" id="backup-browse"><svg><use href="#i-folder"/></svg><span data-i18n="sec.browse">Browse…</span></button>
+              </div>
+            </label>
+            <div class="form-actions"><button class="btn btn-gold" type="submit" data-i18n="sec.backup.btn">Back up wallet</button></div>
+            <div class="form-error" id="backup-error"></div>
+            <div class="form-ok" id="backup-ok"></div>
+          </form>
+        </div>
+      </div>
+      <div class="card hidden" id="change-card">
+        <div class="card-head"><h2 data-i18n="sec.change">Change passphrase</h2></div>
+        <form class="form form-row" id="change-form" autocomplete="off">
+          <label class="field"><span class="field-label" data-i18n="sec.old">Current passphrase</span><input type="password" id="chg-old" autocomplete="current-password" maxlength="1024"></label>
+          <label class="field"><span class="field-label" data-i18n="sec.new">New passphrase</span><input type="password" id="chg-new" autocomplete="new-password" maxlength="1024"></label>
+          <label class="field"><span class="field-label" data-i18n="sec.pass2">Repeat the passphrase</span><input type="password" id="chg-new2" autocomplete="new-password" maxlength="1024"></label>
+          <div class="form-actions"><button class="btn btn-gold" type="submit" data-i18n="sec.change.btn">Change</button></div>
+        </form>
+        <div class="form-error" id="change-error"></div>
+      </div>
+    </section>
+
+    <!-- MINING -->
+    <section class="page" id="page-mining">
+      <div class="grid g-mine">
+        <div class="card">
+          <div class="card-head"><h2 data-i18n="mine.info">Mining information</h2><span class="muted small" id="mine-sub"></span></div>
+          <div class="table-wrap">
+            <table class="table" id="mine-table">
+              <thead><tr><th data-i18n="mine.th.algo">Algorithm</th><th data-i18n="mine.th.family">Hardware</th><th class="num" data-i18n="mine.th.diff">Difficulty</th><th class="num" data-i18n="mine.th.reward">Next reward</th><th class="num" data-i18n="mine.th.hash">Network hash rate</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <p class="muted small" data-i18n="mine.merged">Veinium is merged-mined: pools mining a sha256d, scrypt or KawPow coin earn VNM at no extra hashing cost. Under-represented algorithms pay up to twice the base reward.</p>
+        </div>
+        <div class="card" id="mine-card">
+          <div class="card-head"><h2 data-i18n="mine.cpu">Mine one block (CPU)</h2><span class="netbadge small-badge" id="mine-badge"></span></div>
+          <div id="mine-off" class="hidden"><p class="muted" data-i18n="mine.mainnet">CPU mining from the wallet is a testnet and regtest helper. On mainnet, mine through a merged-mining pool.</p></div>
+          <div id="mine-on">
+            <p class="muted" data-i18n="mine.help">The node solves one block on this computer and pays the reward to your “CPU mining” address. On the public testnet this may take a while.</p>
+            <div class="seg" id="mine-algos">
+              <button type="button" data-a="auto" class="on" data-i18n="mine.auto">Auto</button>
+              <button type="button" data-a="sha256d">SHA-256d</button>
+              <button type="button" data-a="scrypt">Scrypt</button>
+              <button type="button" data-a="kawpow">KawPow</button>
+            </div>
+            <div class="form-actions"><button class="btn btn-gold" type="button" id="mine-btn"><svg><use href="#i-pick"/></svg><span data-i18n="mine.btn">Mine 1 block</span></button></div>
+            <div class="job hidden" id="mine-job"></div>
+            <div class="muted small break" id="mine-addr"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="page" id="page-expired">
+      <div class="card expired">
+        <img src="/static/logo-256.png" alt="" width="160" height="160">
+        <h2 data-i18n="exp.title">This window is no longer connected</h2>
+        <p class="muted" data-i18n="exp.text">For your safety each launch link works only once. Start Veinium Wallet again to open a new window.</p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- modal -->
+<div class="modal hidden" id="modal" role="dialog" aria-modal="true">
+  <div class="modal-box">
+    <button class="icon-btn modal-close" type="button" id="modal-close" data-i18n-title="common.close" title="Close"><svg><use href="#i-close"/></svg></button>
+    <div id="modal-body"></div>
+  </div>
+</div>
+<div class="toasts" id="toasts"></div>
+</body>
+</html>

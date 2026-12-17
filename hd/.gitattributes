@@ -1,0 +1,2 @@
+# The BIP39 wordlist is embedded and checked against its official SHA-256: never convert its line endings.
+english.txt -text
