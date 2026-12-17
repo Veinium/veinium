@@ -70,7 +70,7 @@ Each algo has its own difficulty. The overall target spacing is **T = 60 s**. Ea
 enabled algo active the chain produces one block every 60 seconds on average.
 
 Difficulty uses LWMA-1 (zawy12) over the last **N = 45 blocks of that algo**, with solve times clamped to
-[−6·Ta, +6·Ta] = [−1080 s, +1080 s]. Until an algo has N+1 = 46 blocks, and whenever LWMA would give an easier
+[−6·Ta, +6·Ta], i.e. ±1800 s with the five launch algos (Ta = 5 × 60 s). Until an algo has N+1 = 46 blocks, and whenever LWMA would give an easier
 target, the algo's floor (powLimit) applies. Timestamps must be above the median of the last 11 blocks and at
 most 120 s in the future.
 
@@ -112,16 +112,17 @@ towards the weakest algo, which is the one an attacker would target. The denomin
 the next blocks follow the observed mix, the expected reward per block is exactly `base`, so the emission
 schedule is unchanged in expectation. Whatever happens, the cumulative subsidy is clamped to the hard cap.
 
-Examples with three algos enabled, base = 10 VNM (first era), counts over the last 360 blocks:
+Examples with the five launch algos enabled, base = 10 VNM (first era), counts over the last 360 blocks:
 
-| sha256d / scrypt / kawpow blocks | sha256d reward | scrypt reward | kawpow reward |
-|---|---|---|---|
-| 120 / 120 / 120 (balanced) | 10.0000 | 10.0000 | 10.0000 |
-| 216 / 108 / 36 | 6.4054 | 12.7520 | 22.9747 |
-| 240 / 120 / 0 | 7.4694 | 14.8770 | 29.7541 |
+| sha256d / scrypt / kawpow / x11 / groestl blocks | sha256d | scrypt | kawpow | x11 | groestl |
+|---|---|---|---|---|---|
+| 72 / 72 / 72 / 72 / 72 (balanced) | 10.0000 | 10.0000 | 10.0000 | 10.0000 | 10.0000 |
+| 144 / 108 / 72 / 36 / 0 | 6.2503 | 8.3146 | 12.4150 | 24.4944 | 24.8299 |
+| 180 / 90 / 90 / 0 / 0 | 7.5884 | 12.1747 | 12.1747 | 30.3534 | 30.3534 |
 
-With three algos, the reward of one block in the first era ranges from about 5.01 VNM to about 39.35 VNM (the
-extreme case: 360 blocks of a single algo, where a block of a missing algo pays 39.35 VNM).
+With five algos, the reward of one block in the first era ranges from about 4.56 VNM to about 39.04 VNM (for
+example, after 360 blocks of a single algo a block of a missing algo pays 38.73 VNM and one more block of the
+dominant algo pays 9.68 VNM).
 
 ### 2.5 Multi-hardware finality
 
@@ -233,7 +234,7 @@ eras. A block without the fund output is invalid ([SPEC §6.1](SPEC.md)).
   hashrate lets anyone mine it near its floor. Auto-balancing raises its reward to pull honest miners in, but
   until they come, attacking takes less work than the total hashrate suggests. Algos are therefore enabled on
   mainnet only when pools are ready to mine them.
-- *Reward variance.* A block can pay between about 0.5× and 3.9× the base reward. Pools that switch algos
+- *Reward variance.* A block can pay between about 0.46× and 3.9× the base reward. Pools that switch algos
   often will see larger payout variance. This is the incentive that rebalances hashrate.
 - *Young code.* The implementation is new and has not been audited yet. Do not treat testnet coins as having
   value.
