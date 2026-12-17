@@ -4,7 +4,26 @@ All notable changes to Veinium (vein-core). Versions follow [Semantic Versioning
 builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were reconstructed from the git history
 (those builds were not tagged).
 
-## [Unreleased]
+## [1.0.0-testnet7] - 2026-12-17
+
+### Added
+- **Windows installer** `Veinium-Setup-<version>-windows-amd64.exe` (`cmd/veinium-setup`): per-user install without
+  administrator rights in `%LOCALAPPDATA%\Programs\Veinium`, Start menu and desktop shortcuts, an "Installed apps"
+  entry and an uninstaller that keeps the wallet data. `-quiet` / `/S` for scripted installs. Listed in SHA256SUMS.
+- The desktop wallet opens in its own application window (Edge, Chrome or Brave `--app`, separate profile), the
+  default browser being the fallback.
+- Windows resources on every executable (`tools/winres`): icon, version information (publisher "The Veinium
+  developers", product, description, version) and an application manifest (asInvoker, DPI aware, UTF-8).
+- `docs/merge-mining.md` (miners), `docs/pool-integration.md` (pool operators) and `contrib/mining/build_kit.py`
+  (ready-made Windows/Linux/macOS mining scripts, ASIC settings, Miningcore operator kit).
+
+### Changed
+- Templates: `getblocktemplate`, `createauxblock` and `generatetoaddress` refuse an algo that mined the previous
+  MaxConsecutive blocks (`algo resting`), instead of handing out work that consensus would reject.
+- Explorer and wallet UI use the veinium.org palette and fonts (served locally) and the original logo.
+- Release scripts refuse a mainnet version while the dev fund address is a placeholder.
+
+## [1.0.0-testnet6] - 2026-12-16
 
 ### Added
 - Five algorithms (ids 8..12): sha512256d (Radiant), skein and qubit (DigiByte / Myriadcoin), odocrypt (DigiByte)

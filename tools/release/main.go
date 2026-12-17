@@ -192,7 +192,7 @@ func cmdSums(args []string) error {
 	var names []string
 	for _, e := range ents {
 		n := e.Name()
-		if e.Type().IsRegular() && (strings.HasSuffix(n, ".zip") || strings.HasSuffix(n, ".tar.gz")) {
+		if e.Type().IsRegular() && (strings.HasSuffix(n, ".zip") || strings.HasSuffix(n, ".tar.gz") || strings.HasSuffix(n, ".exe")) {
 			names = append(names, n)
 		}
 	}

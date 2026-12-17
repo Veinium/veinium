@@ -158,6 +158,26 @@ function Build-Release([string]$Dest) {
         }
         $archive = Join-Path $Dest ($name + $(if ($goos -eq "windows") { ".zip" } else { ".tar.gz" }))
         Invoke-Native "archive $name" { & $ReleaseTool archive -o $archive -prefix $name -mtime $SourceDateEpoch @files }
+        # Windows x64: also a per-user installer (Start menu/desktop shortcuts, Installed apps entry, uninstaller)
+        # that embeds exactly the files of the zip.
+        if ($plat -eq "windows/amd64" -and ($Commands -contains "veinium-wallet")) {
+            $pl = Join-Path $Src "cmd\veinium-setup\payload"
+            foreach ($fi in $files) {
+                $rel, $path = $fi.Split("=", 2)
+                $to = Join-Path $pl $rel
+                New-Item -ItemType Directory -Force -Path (Split-Path $to) | Out-Null
+                Copy-Item $path $to
+            }
+            $setup = Join-Path $Dest "Veinium-Setup-$Version-windows-amd64.exe"
+            $ld = "-s -w -buildid= -H windowsgui -X vein/internal/version.Version=$Version"
+            Wait-FreeMemory
+            Write-Host "  build $goos/$goarch veinium-setup"
+            Set-GoEnv $goos $goarch
+            Push-Location $Src
+            try { Invoke-Native "go build veinium-setup" { & go build -trimpath -buildvcs=false -ldflags $ld -o $setup "./cmd/veinium-setup" } }
+            finally { Pop-Location }
+            Get-ChildItem $pl -Force | Where-Object { $_.Name -ne "README.txt" } | Remove-Item -Recurse -Force
+        }
     }
     Invoke-Native "SHA256SUMS" { & $ReleaseTool sums -dir $Dest }
     Remove-Item $bins -Recurse -Force
@@ -176,6 +196,25 @@ try {
     try {
         Invoke-Native "go build tools/release" { & go build -trimpath -o $ReleaseTool ./tools/release }
         Invoke-Native "go build tools/sign" { & go build -trimpath -o $SignTool ./tools/sign }
+    }
+    finally { Pop-Location }
+
+    # Windows resources (icon, VERSIONINFO publisher/product/version, manifest), generated in the exported tree
+    # (deterministic, no timestamp) so Explorer/SmartScreen show who published each executable.
+    Push-Location $Src
+    try {
+        $resTmp = Join-Path $Work "winres"
+        New-Item -ItemType Directory -Force -Path $resTmp | Out-Null
+        $ico = Join-Path $resTmp "veinium.ico"
+        Invoke-Native "app icon" { & go run ./tools/walletlogo -in walletui/web/static/logo-256.png -out $resTmp -ico $ico }
+        $descs = @{ "veiniumd" = "Veinium full node"; "veinium-cli" = "Veinium command-line RPC client";
+            "veinium-explorer" = "Veinium block explorer"; "veinium-wallet" = "Veinium Wallet" }
+        Invoke-Native "winres veinium-setup" { & go run ./tools/winres -dir cmd/veinium-setup -name Veinium-Setup -desc "Veinium Wallet installer" -version $Version -icon $ico -gui }
+        foreach ($c in $Commands) {
+            $wargs = @("-dir", "cmd/$c", "-name", $c, "-desc", $descs[$c], "-version", $Version, "-icon", $ico)
+            if ($c -eq "veinium-wallet") { $wargs += "-gui" }
+            Invoke-Native "winres $c" { & go run ./tools/winres @wargs }
+        }
     }
     finally { Pop-Location }
 

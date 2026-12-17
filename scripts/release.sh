@@ -100,6 +100,23 @@ SIGN_TOOL="$WORK/tools/sign$EXE"
 wait_free_memory
 (cd "$SRC" && go build -trimpath -o "$(native "$RELEASE_TOOL")" ./tools/release && go build -trimpath -o "$(native "$SIGN_TOOL")" ./tools/sign)
 
+# Windows resources (icon, VERSIONINFO publisher/product/version, manifest), generated in the exported tree
+# (deterministic, no timestamp) so Explorer/SmartScreen show who published each executable.
+mkdir -p "$WORK/winres"
+(cd "$SRC" && go run ./tools/walletlogo -in walletui/web/static/logo-256.png -out "$(native "$WORK/winres")" -ico "$(native "$WORK/winres/veinium.ico")" >/dev/null)
+for c in $COMMANDS; do
+	case "$c" in
+	veiniumd) d="Veinium full node" ;;
+	veinium-cli) d="Veinium command-line RPC client" ;;
+	veinium-explorer) d="Veinium block explorer" ;;
+	veinium-wallet) d="Veinium Wallet" ;;
+	*) d="Veinium $c" ;;
+	esac
+	gui=""
+	[ "$c" = "veinium-wallet" ] && gui="-gui"
+	(cd "$SRC" && go run ./tools/winres -dir "cmd/$c" -name "$c" -desc "$d" -version "$VERSION" -icon "$(native "$WORK/winres/veinium.ico")" $gui >/dev/null)
+done
+
 build_release() {
 	local dest="$1" bins goos goarch name pdir ext c ld out d archive
 	if [ -n "$(ls -A "$dest" 2>/dev/null)" ]; then

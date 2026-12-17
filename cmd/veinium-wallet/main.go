@@ -129,7 +129,7 @@ func main() {
 	url := ui.LaunchURL("")
 	if *nobrowser {
 		fmt.Println(url) // one-time link, for the user's own terminal (never logged)
-	} else if err := walletui.OpenBrowser(url); err != nil {
+	} else if err := walletui.OpenAppWindow(url, filepath.Join(cfgDir, "ui-window")); err != nil {
 		logger.Printf("cannot open the browser: %v", err)
 		showURL(url)
 	}
