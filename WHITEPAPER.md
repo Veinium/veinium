@@ -242,8 +242,9 @@ eras. A block without the fund output is invalid ([SPEC §6.1](SPEC.md)).
 
 1. **Testnet** (now): public testnet, pool integrations (Miningcore), block explorer, merged-mining trials with
    parent chains of every algo, load and reorg testing.
-2. **Audit**: independent review of consensus, AuxPoW validation, P2P and wallet code. All findings fixed
-   before launch. Consensus constants are frozen after this step.
+2. **Security review**: internal review of consensus, AuxPoW validation, P2P and wallet code, with free automated
+   checks on every change (see docs/security-review-2026-12.md). Consensus constants are frozen before mainnet. An
+   independent public security review is planned before the final v1.0.0; until then builds are testnet releases.
 3. **Mainnet**: fair launch at a pre-announced time with source code and binaries published beforehand. No
    premine, no presale; a 3 % development fund written in the protocol.
 4. **Activations**: Equihash (200,9), Equihash (144,5), RandomX, SHA-512/256d, Skein, Qubit, Odocrypt and
