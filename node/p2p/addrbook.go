@@ -11,10 +11,11 @@ import (
 	"time"
 )
 
-// DNSSeeds lists the DNS seeds per network. No public seeds exist yet: placeholders, intentionally empty.
+// DNSSeeds lists the DNS seeds per network, asked when the address book is empty (a fresh install). One host serves
+// every network: each node dials the port of its own network (7740 mainnet, 17740 testnet). Regtest never seeds.
 var DNSSeeds = map[string][]string{
-	"mainnet": {},
-	"testnet": {},
+	"mainnet": {"seed.veinium.org"},
+	"testnet": {"seed.veinium.org"},
 	"regtest": {},
 }
 

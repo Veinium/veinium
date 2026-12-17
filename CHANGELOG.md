@@ -4,6 +4,13 @@ All notable changes to Veinium (vein-core). Versions follow [Semantic Versioning
 builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were reconstructed from the git history
 (those builds were not tagged).
 
+## [1.0.0-testnet8] - 2026-12-17
+
+### Fixed
+- A fresh install found no peers: the DNS seed list was empty, so a new node (or a double-clicked wallet starting its
+  own node) waited forever at height 0. Mainnet and testnet now ask `seed.veinium.org` when the address book is empty;
+  a new testnet node is connected and syncing within seconds. `-dnsseed=0` still turns it off; regtest never seeds.
+
 ## [1.0.0-testnet7] - 2026-12-17
 
 ### Added

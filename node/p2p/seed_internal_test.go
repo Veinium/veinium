@@ -56,3 +56,15 @@ func TestAddrBookBounds(t *testing.T) {
 		t.Fatal("unroutable addresses accepted")
 	}
 }
+
+// A fresh install must find the network on its own: mainnet and testnet ship a DNS seed, regtest none.
+func TestPublicNetworksHaveDNSSeeds(t *testing.T) {
+	for _, n := range []string{"mainnet", "testnet"} {
+		if len(DNSSeeds[n]) == 0 {
+			t.Fatalf("%s has no DNS seed: a new node never finds peers", n)
+		}
+	}
+	if len(DNSSeeds["regtest"]) != 0 {
+		t.Fatal("regtest must not seed")
+	}
+}
