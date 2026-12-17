@@ -625,7 +625,10 @@ func (s *Server) listenPort() uint16 {
 		return 0
 	}
 	_, ps, _ := net.SplitHostPort(s.listener.Addr().String())
-	v, _ := strconv.Atoi(ps)
+	v, err := strconv.ParseUint(ps, 10, 16)
+	if err != nil {
+		return 0
+	}
 	return uint16(v)
 }
 

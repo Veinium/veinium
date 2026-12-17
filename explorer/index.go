@@ -343,6 +343,12 @@ func (ix *Index) Recent(n int, from int64) []BlockMeta {
 	if from < 0 || from >= int64(len(ix.metas)) {
 		from = int64(len(ix.metas)) - 1
 	}
+	if n < 0 {
+		n = 0
+	}
+	if n > len(ix.metas) {
+		n = len(ix.metas)
+	}
 	out := make([]BlockMeta, 0, n)
 	for h := from; h >= 0 && len(out) < n; h-- {
 		out = append(out, ix.metas[h])
