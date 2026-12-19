@@ -132,11 +132,11 @@ func TestOdocryptParentTimeRule(t *testing.T) {
 		b := m.nextBlock(tip, types.AlgoOdocrypt, true)
 		hdr := b.AuxPow.ParentHeader
 		binary.LittleEndian.PutUint32(hdr[68:72], uint32(int64(b.Header.Time)+d))
-		if err := CheckAuxContextual(&b.Header, b.AuxPow, tip); !errors.Is(err, ErrAuxParentTime) {
+		if err := CheckAuxContextual(&b.Header, b.AuxPow, tip, nil); !errors.Is(err, ErrAuxParentTime) {
 			t.Fatalf("drift %d: %v", d, err)
 		}
 		binary.LittleEndian.PutUint32(hdr[68:72], uint32(int64(b.Header.Time)+d/2))
-		if err := CheckAuxContextual(&b.Header, b.AuxPow, tip); err != nil {
+		if err := CheckAuxContextual(&b.Header, b.AuxPow, tip, nil); err != nil {
 			t.Fatalf("drift %d: %v", d/2, err)
 		}
 	}
@@ -163,13 +163,13 @@ func TestFiroPowEpochRules(t *testing.T) {
 		600 * 1300:               ErrAuxKawPowEpoch,
 		pow.FiroPowMaxHeight + 1: ErrAuxKawPowEpoch,
 	} {
-		if err := CheckAuxContextual(&h, mk(height), idx); !errors.Is(err, want) && !(want == nil && err == nil) {
+		if err := CheckAuxContextual(&h, mk(height), idx, nil); !errors.Is(err, want) && !(want == nil && err == nil) {
 			t.Fatalf("height %d: %v want %v", height, err, want)
 		}
 	}
 	// The first firopow parent of a chain may use any epoch <= 926; the cheap CheckPow bound rejects heights whose
 	// epoch the verifier cannot represent.
-	if err := CheckAuxContextual(&h, mk(926*1300), m.c.Get(m.p.GenesisHash)); err != nil {
+	if err := CheckAuxContextual(&h, mk(926*1300), m.c.Get(m.p.GenesisHash), nil); err != nil {
 		t.Fatalf("first firopow parent: %v", err)
 	}
 	if e, maxE := progPowParentEpoch(types.AlgoFiroPow, mk(pow.FiroPowMaxHeight+1)); e >= 0 || maxE != pow.FiroPowMaxEpoch {

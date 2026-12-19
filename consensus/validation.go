@@ -159,7 +159,7 @@ func CheckContextual(b *types.Block, prev *BlockIndex, p *Params, now int64) err
 	if err := CheckHeaderContextual(&b.Header, prev, p, now); err != nil {
 		return err
 	}
-	if err := CheckAuxContextual(&b.Header, b.AuxPow, prev); err != nil {
+	if err := CheckAuxContextual(&b.Header, b.AuxPow, prev, p); err != nil {
 		return err
 	}
 	if len(b.Txs) == 0 || !b.Txs[0].IsCoinbase() {

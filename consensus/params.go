@@ -75,6 +75,12 @@ type Params struct {
 	// window exists, so difficulty can climb from the floor within a few blocks at launch.
 	FastStartLWMA bool
 
+	// KawPowMultiParentHeight is the first height using the multi-parent kawpow epoch rule (SPEC §3.3): a kawpow
+	// parent may sit near ANY of the recent parent epochs, and up to MaxKawPowParentEpochs distinct epochs may be in
+	// use at once, so several KawPow coins (RVN, NEOX, XNA, ...) with very different heights can merge-mine
+	// together. Below it (live testnet3 history only) the single-window rule applies. 0 = from genesis.
+	KawPowMultiParentHeight int64
+
 	// DevFundScript is the scriptPubKey every coinbase must pay the development fund to (SPEC §6.1); nil only while
 	// the mainnet address is the placeholder. DevFundHeight is the first height the rule applies to (<= 0: never).
 	DevFundScript []byte
@@ -216,6 +222,11 @@ var (
 // 20:40 UTC+1, ~1 block/min: about two days to upgrade the testnet nodes).
 const TestNetNewAlgosHeight int64 = 3000
 
+// TestNetKawPowMultiParentHeight is the testnet3 activation height of the multi-parent kawpow epoch rule
+// (2026-12-19: the testnet3 kawpow history only has the heartbeat's epoch-0/1 parents, so a real Ravencoin parent at
+// epoch 623 was refused by the single ±2 window).
+const TestNetKawPowMultiParentHeight int64 = 3300
+
 // MainNetParams returns a fresh copy of the main network parameters.
 func MainNetParams() *Params {
 	p := baseParams()
@@ -249,6 +260,7 @@ func TestNetParams() *Params {
 	}
 	p.DevFundScript = mustDevFundScript(TestNetDevFundAddress, p)
 	p.DevFundHeight = TestNetDevFundHeight
+	p.KawPowMultiParentHeight = TestNetKawPowMultiParentHeight
 	p.Genesis = genesisFor(p, &testGenesis)
 	p.GenesisHash = p.Genesis.Hash()
 	return p

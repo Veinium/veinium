@@ -844,6 +844,16 @@ func (c *Chain) inMain(idx *consensus.BlockIndex) bool {
 	return idx != nil && idx.Height < int64(len(c.main)) && c.main[idx.Height] == idx
 }
 
+// MainHeightOf returns the height of block h if it is on the main chain, -1 otherwise.
+func (c *Chain) MainHeightOf(h types.Hash) int64 {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if idx := c.cc.Get(h); c.inMain(idx) {
+		return idx.Height
+	}
+	return -1
+}
+
 // InMainChain reports whether block h is on the main chain.
 func (c *Chain) InMainChain(h types.Hash) bool {
 	c.mu.RLock()

@@ -392,13 +392,14 @@ func KawPowParentEpoch(aux *types.AuxPow) int {
 	return int(binary.LittleEndian.Uint32(aux.ParentHeader[80:84]) / KawPowEpochLength)
 }
 
-// CheckAuxContextual applies the context-dependent AuxPoW rules. kawpow: the parent epoch must be within
-// ±MaxKawPowEpochDelta of the epoch of the last kawpow parent recorded on prev's chain (no bound for the first
-// kawpow aux block). Must run BEFORE the PoW check (Chain.AcceptHeader does) so an out-of-window epoch never
-// forces a light-cache build.
+// CheckAuxContextual applies the context-dependent AuxPoW rules. kawpow: from p.KawPowMultiParentHeight the
+// multi-parent epoch rule (kawpowMultiParentEpochOK); below it the parent epoch must be within ±MaxKawPowEpochDelta
+// of the epoch of the last kawpow parent recorded on prev's chain (no bound for the first kawpow aux block). Must
+// run BEFORE the PoW check (Chain.AcceptHeader does) so an out-of-window epoch never forces a light-cache build.
+// p == nil means "current rules" (multi-parent).
 //
 // randomx: the seed-key epoch rule and the parent time window (checkRandomXContext), also before any RandomX work.
-func CheckAuxContextual(h *types.Header, aux *types.AuxPow, prev *BlockIndex) error {
+func CheckAuxContextual(h *types.Header, aux *types.AuxPow, prev *BlockIndex, p *Params) error {
 	if !h.IsAuxPow() || aux == nil || prev == nil {
 		return nil
 	}
@@ -418,6 +419,9 @@ func CheckAuxContextual(h *types.Header, aux *types.AuxPow, prev *BlockIndex) er
 	if e < 0 || e > pow.KawPowMaxEpoch {
 		return ErrAuxKawPowEpoch
 	}
+	if p == nil || prev.Height+1 >= p.KawPowMultiParentHeight {
+		return kawpowMultiParentEpochOK(e, prev)
+	}
 	for x := prev.LastOfAlgo(types.AlgoKawPow); x != nil; x = x.prevSameAlgo() {
 		if !x.HasAuxPow || x.ParentHeight < 0 {
 			continue
@@ -429,6 +433,29 @@ func CheckAuxContextual(h *types.Header, aux *types.AuxPow, prev *BlockIndex) er
 		return nil
 	}
 	return nil
+}
+
+// kawpowMultiParentEpochOK: the multi-parent kawpow epoch rule (see KawPowEpochLookback). The first kawpow aux
+// block of a branch is free (any epoch <= pow.KawPowMaxEpoch, checked by the caller).
+func kawpowMultiParentEpochOK(e int, prev *BlockIndex) error {
+	recent := make(map[int]struct{}, MaxKawPowParentEpochs)
+	n := 0
+	for x := prev.LastOfAlgo(types.AlgoKawPow); x != nil && n < KawPowEpochLookback; x = x.prevSameAlgo() {
+		if !x.HasAuxPow || x.ParentHeight < 0 {
+			continue
+		}
+		n++
+		r := int(x.ParentHeight / KawPowEpochLength)
+		if d := e - r; d <= MaxKawPowEpochDelta && d >= -MaxKawPowEpochDelta {
+			return nil
+		}
+		recent[r] = struct{}{}
+	}
+	if len(recent) < MaxKawPowParentEpochs {
+		return nil
+	}
+	return fmt.Errorf("%w: epoch %d is not near any of the %d recent kawpow parent epochs (max %d)",
+		ErrAuxKawPowEpoch, e, len(recent), MaxKawPowParentEpochs)
 }
 
 // ParentInfo extracts registry data from an AuxPoW (SPEC §8): the parent block identity, the parent prev hash, and

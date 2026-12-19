@@ -4,6 +4,20 @@ All notable changes to Veinium (vein-core). Versions follow [Semantic Versioning
 builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were reconstructed from the git history
 (those builds were not tagged).
 
+## [1.0.0-testnet9] - 2026-12-19
+
+### Changed
+- **Consensus (testnet3 from height 3300, mainnet from genesis): several KawPow coins can merge-mine at once.**
+  The kawpow parent epoch had to stay within ±2 of the last recorded kawpow parent, so only one KawPow coin could
+  be a parent: found by the VeinPool merged-mining beta, where a real Ravencoin parent (epoch 623) was refused after
+  the testnet heartbeat's epoch-1 parents. Now a parent is valid within ±2 of any epoch among the last 120 kawpow
+  aux blocks, or as a new parent coin while fewer than 8 distinct recent epochs exist (SPEC §3.1 rule 6). Nodes
+  keep 8 KAWPOW light caches instead of 2. The cheap final-hash check still runs before any cache is built.
+  **Testnet nodes must upgrade before block 3300.**
+
+### Fixed
+- p2p: track peer height from getheaders/getblocks locators and served getdata (c6dd2a3).
+
 ## [1.0.0-testnet8] - 2026-12-17
 
 ### Added

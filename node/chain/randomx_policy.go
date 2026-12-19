@@ -185,7 +185,7 @@ func (c *Chain) randomXAdmit(b *types.Block, prev *consensus.BlockIndex, now int
 	}
 	// A block failing a cheap rule is rejected by AcceptHeader before any RandomX work: no token, no queue.
 	if consensus.CheckHeaderContextual(&b.Header, prev, c.p, now) != nil ||
-		consensus.CheckAuxContextual(&b.Header, b.AuxPow, prev) != nil ||
+		consensus.CheckAuxContextual(&b.Header, b.AuxPow, prev, c.p) != nil ||
 		consensus.CheckAuxPowLink(&b.Header, b.AuxPow, c.p) != nil {
 		return false, nil
 	}

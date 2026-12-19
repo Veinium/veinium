@@ -234,7 +234,7 @@ func (c *Chain) acceptHeader(h types.Header, aux *types.AuxPow, now int64, check
 		if err := CheckHeaderContextual(&h, prev, c.p, now); err != nil {
 			return nil, err
 		}
-		if err := CheckAuxContextual(&h, aux, prev); err != nil {
+		if err := CheckAuxContextual(&h, aux, prev, c.p); err != nil {
 			return nil, err
 		}
 		if err := CheckHeaderPow(&h, aux, c.p); err != nil {

@@ -990,6 +990,7 @@ func (p *Peer) handle(m *Message) error {
 			return err
 		}
 		from := p.s.chain.FindLocatorFork(lm.Locator)
+		p.noteLocatorHeight(lm.Locator, from)
 		hs := p.s.chain.MainHeaders(from, lm.Stop, MaxHeadersMsg)
 		p.send("headers", EncodeHeaders(hs))
 	case "getblocks":
@@ -998,6 +999,7 @@ func (p *Peer) handle(m *Message) error {
 			return err
 		}
 		from := p.s.chain.FindLocatorFork(lm.Locator)
+		p.noteLocatorHeight(lm.Locator, from)
 		var inv []InvVect
 		for _, h := range p.s.chain.MainChainHashes(from+1, 500) {
 			inv = append(inv, InvVect{Type: InvBlock, Hash: h})
@@ -1326,6 +1328,26 @@ func (p *Peer) onInv(items []InvVect) {
 	}
 }
 
+// noteHeight raises the peer's known height (getpeerinfo synced_headers, explorer /network, wallet sync target).
+// A peer that downloads blocks from us never announces them back, so without this its height stayed at the
+// value of its version message or of the last headers it sent us (testnet audit 18/12/2026).
+// Only lower bounds taken from our own main chain are passed here, so it never makes us think a peer is ahead.
+func (p *Peer) noteHeight(h int64) {
+	p.mu.Lock()
+	if h > p.bestHeight {
+		p.bestHeight = h
+	}
+	p.mu.Unlock()
+}
+
+// noteLocatorHeight: a locator starts at the sender's tip. When that first entry is on our main chain, the peer
+// is at least at that height (from is the height FindLocatorFork matched; it is 0 when nothing matched).
+func (p *Peer) noteLocatorHeight(loc []types.Hash, from int64) {
+	if len(loc) > 0 && from > 0 && p.s.chain.InMainChain(loc[0]) {
+		p.noteHeight(from)
+	}
+}
+
 func (p *Peer) onGetData(items []InvVect) {
 	var missing []InvVect
 	for _, it := range items {
@@ -1340,6 +1362,9 @@ func (p *Peer) onGetData(items []InvVect) {
 				continue
 			}
 			p.markKnown(it.Hash)
+			if h := p.s.chain.MainHeightOf(it.Hash); h > 0 {
+				p.noteHeight(h - 1) // it asks for this block, so it already has the parent
+			}
 			p.send("block", raw)
 		case InvTx:
 			var tx *types.Tx

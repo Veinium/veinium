@@ -91,6 +91,15 @@ Validation of an AuxPoW block B (algo a):
 4. PoW: algo hash of ParentHeader (sha256d/scrypt/x11/groestl over the 80 bytes; kawpow: header-hash of the
    first 80 bytes, nonce64, mixHash, epoch from nHeight) <= Veinium target(bits of B).
 5. The Veinium header nonce must be 0 for AuxPoW blocks (the work is in the parent).
+6. kawpow parent epoch (contextual, checked before any light-cache work; epoch = parent nHeight / 7500, at most
+   `pow.KawPowMaxEpoch` = 1200). Several KawPow coins merge-mine at once, each at its own height (Ravencoin
+   epoch ~623, Neoxa/Satox/Neurai/Clore far lower), so the rule is multi-parent: the *recent epochs* are the
+   parent epochs of the last 120 (`KawPowEpochLookback`) kawpow aux blocks of the branch; a parent is valid if its
+   epoch is within ±2 (`MaxKawPowEpochDelta`) of a recent epoch (a parent coin advancing), or, as a new parent coin,
+   if fewer than 8 (`MaxKawPowParentEpochs`) distinct recent epochs exist. The first kawpow aux block of a branch
+   may use any epoch. Nodes keep 8 KAWPOW light caches (LRU). Mainnet and regtest apply it from genesis; testnet3
+   from height 3300 (`TestNetKawPowMultiParentHeight`); below it testnet3 used the single-window rule (±2 of the
+   last recorded kawpow parent), which refused a real Ravencoin parent after the heartbeat's epoch-1 parents.
 
 These byte formats are unchanged from the 3-algo version (Miningcore vectors regenerate byte-identical).
 

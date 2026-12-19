@@ -144,7 +144,7 @@ func FuzzAuxPowVerify(f *testing.F) {
 			_, _, _, _ = MoneroAuxParts(aux)
 		}
 		// Contextual aux rules on a genesis-only chain (parent time window, RandomX seed epoch).
-		_ = CheckAuxContextual(&h, aux, NewBlockIndex(p.Genesis.Header, nil))
+		_ = CheckAuxContextual(&h, aux, NewBlockIndex(p.Genesis.Header, nil), nil)
 	})
 }
 

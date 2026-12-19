@@ -251,3 +251,21 @@ func TestSelfConnectionRejected(t *testing.T) {
 		t.Fatal("connected to self")
 	}
 }
+
+// A peer that only downloads blocks from us never announces them back: its height (getpeerinfo synced_headers,
+// explorer /network, wallet sync target) must still follow from its getdata and getheaders (testnet audit 18/12/2026).
+func TestPeerHeightFollowsDownloads(t *testing.T) {
+	clk := testutil.NewClock()
+	a, b := newNode(t, clk), newNode(t, clk)
+	mine(t, a, clk, 103, testutil.OpScript)
+	connect(t, b, a)
+	waitTip(t, a.Chain.Tip().Hash, b)
+	tip := a.Chain.Tip().Height
+	testutil.Eventually(t, 10*time.Second, "a sees b's height", func() bool {
+		ps := a.P2P.Peers()
+		return len(ps) == 1 && ps[0].Info().SyncedHeight >= tip-1
+	})
+	if h := a.P2P.Peers()[0].Info().SyncedHeight; h > tip {
+		t.Fatalf("peer height %d above our tip %d", h, tip)
+	}
+}

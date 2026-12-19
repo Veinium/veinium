@@ -4,6 +4,7 @@ import (
 	"errors"
 	"math/big"
 	"testing"
+	"vein/pow"
 
 	"vein/core/types"
 )
@@ -221,8 +222,9 @@ func TestChainRejectsBadHeaders(t *testing.T) {
 	if _, err := m.c.AcceptHeader(b.Header, nil, int64(b.Header.Time)-121); !errors.Is(err, ErrTimeTooNew) {
 		t.Fatalf("future: %v", err)
 	}
-	// Kawpow epoch far from the last recorded kawpow parent (epoch 0).
-	far := &testMiner{t: t, p: m.p, c: m.c, salt: "far", auxOpt: func(s *auxSpec) { s.parentHeight = 10 * KawPowEpochLength }}
+	// Kawpow parent epoch above pow.KawPowMaxEpoch (the multi-parent rule accepts far epochs of other KawPow coins,
+	// see TestKawPowMultiParentEpochs, but never an epoch above the bound).
+	far := &testMiner{t: t, p: m.p, c: m.c, salt: "far", auxOpt: func(s *auxSpec) { s.parentHeight = uint32(pow.KawPowMaxEpoch+1) * KawPowEpochLength }}
 	kb := far.nextBlock(m.c.Tip(), types.AlgoKawPow, false)
 	if _, err := m.c.AcceptHeader(kb.Header, kb.AuxPow, farFuture); !errors.Is(err, ErrAuxKawPowEpoch) {
 		t.Fatalf("epoch window: %v", err)

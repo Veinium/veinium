@@ -336,7 +336,7 @@ func TestRandomXSeedEpochRule(t *testing.T) {
 	hdr := types.Header{Version: types.VersionAuxPow, Time: tip.Header.Time + 60}
 	hdr.SetAlgo(types.AlgoRandomX)
 	try := func(height uint64, key types.Hash, ts uint64) error {
-		return CheckAuxContextual(&hdr, BuildMoneroAuxPow(h32("v"), key, height, ts, 0, "XMR"), tip)
+		return CheckAuxContextual(&hdr, BuildMoneroAuxPow(h32("v"), key, height, ts, 0, "XMR"), tip, nil)
 	}
 	now := uint64(hdr.Time)
 	for _, c := range []struct {
@@ -368,7 +368,7 @@ func TestRandomXSeedEpochRule(t *testing.T) {
 	}
 	// The first randomx block of a branch may use any epoch.
 	g := synthChain(p, algoSpecs(0, 1))
-	if err := CheckAuxContextual(&hdr, BuildMoneroAuxPow(h32("v"), h32("k"), 3500000, now, 0, "XMR"), g[2]); err != nil {
+	if err := CheckAuxContextual(&hdr, BuildMoneroAuxPow(h32("v"), h32("k"), 3500000, now, 0, "XMR"), g[2], nil); err != nil {
 		t.Fatalf("first randomx block: %v", err)
 	}
 }

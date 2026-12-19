@@ -205,10 +205,10 @@ func TestKawPowEpochWindow(t *testing.T) {
 		return buildAux(t, &h, p.PowLimit[2], s)
 	}
 	// First kawpow aux block: any epoch <= max.
-	if err := CheckAuxContextual(&h, mk(uint32(1000*KawPowEpochLength)), g); err != nil {
+	if err := CheckAuxContextual(&h, mk(uint32(1000*KawPowEpochLength)), g, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := CheckAuxContextual(&h, mk(uint32((pow.KawPowMaxEpoch+1)*KawPowEpochLength)), g); !errors.Is(err, ErrAuxKawPowEpoch) {
+	if err := CheckAuxContextual(&h, mk(uint32((pow.KawPowMaxEpoch+1)*KawPowEpochLength)), g, nil); !errors.Is(err, ErrAuxKawPowEpoch) {
 		t.Fatal("above max epoch accepted")
 	}
 	// Record a kawpow block whose parent is at epoch 100.
@@ -223,16 +223,78 @@ func TestKawPowEpochWindow(t *testing.T) {
 		epoch int
 		ok    bool
 	}{{100, true}, {98, true}, {102, true}, {97, false}, {103, false}, {0, false}} {
-		err := CheckAuxContextual(&h, mk(uint32(tc.epoch*KawPowEpochLength+1)), s)
+		// Single-window rule: testnet3 below TestNetKawPowMultiParentHeight.
+		err := CheckAuxContextual(&h, mk(uint32(tc.epoch*KawPowEpochLength+1)), s, TestNetParams())
 		if (err == nil) != tc.ok {
 			t.Errorf("epoch %d: %v", tc.epoch, err)
+		}
+		// Multi-parent rule (current rules): a second parent coin far away is a new recent epoch, accepted.
+		if err := CheckAuxContextual(&h, mk(uint32(tc.epoch*KawPowEpochLength+1)), s, nil); err != nil {
+			t.Errorf("multi-parent epoch %d: %v", tc.epoch, err)
 		}
 	}
 	// Non-kawpow aux blocks are unaffected.
 	sa := auxHeader(types.AlgoSHA256D, p.PowLimitBits[0])
-	if CheckAuxContextual(&sa, &types.AuxPow{}, s) != nil {
+	if CheckAuxContextual(&sa, &types.AuxPow{}, s, nil) != nil {
 		t.Fatal("sha256d aux affected")
 	}
+}
+
+// TestKawPowMultiParentEpochs: several KawPow parent coins at very different epochs merge-mine together; at most
+// MaxKawPowParentEpochs distinct recent epochs; recent = the last KawPowEpochLookback kawpow aux blocks.
+func TestKawPowMultiParentEpochs(t *testing.T) {
+	p := RegTestParams()
+	g := NewBlockIndex(p.Genesis.Header, nil)
+	h := auxHeader(types.AlgoKawPow, p.PowLimitBits[2])
+	mk := func(epoch int) *types.AuxPow {
+		s := defaultAux()
+		s.parentHeight = uint32(epoch*KawPowEpochLength + 1)
+		return buildAux(t, &h, p.PowLimit[2], s)
+	}
+	tip := g
+	add := func(epoch int) {
+		kh := h
+		kh.PrevBlock = tip.Hash
+		kh.Time = uint32(tip.Height + 1)
+		k := NewBlockIndex(kh, tip)
+		k.ParentHeight = int64(epoch*KawPowEpochLength + 1)
+		tip = k
+	}
+	check := func(epoch int, ok bool, what string) {
+		t.Helper()
+		err := CheckAuxContextual(&h, mk(epoch), tip, nil)
+		if (err == nil) != ok {
+			t.Fatalf("%s: epoch %d: err=%v want ok=%v", what, epoch, err, ok)
+		}
+		if !ok && !errors.Is(err, ErrAuxKawPowEpoch) {
+			t.Fatalf("%s: wrong error %v", what, err)
+		}
+	}
+	// Ravencoin (623), then other KawPow coins far below it: each is a new recent epoch.
+	families := []int{623, 170, 120, 300, 60, 450, 10}
+	for _, e := range families {
+		check(e, true, "new parent coin")
+		add(e)
+	}
+	// 7 distinct epochs: one more family is still allowed (8 max), and any coin may advance by ±2.
+	check(900, true, "8th parent coin")
+	add(900)
+	check(625, true, "RVN advances")
+	check(168, true, "near a recent epoch")
+	check(1100, false, "9th distinct epoch")
+	check(pow.KawPowMaxEpoch+1, false, "above max")
+	// After KawPowEpochLookback blocks of RVN only, the other epochs are no longer recent.
+	for i := 0; i < KawPowEpochLookback; i++ {
+		add(623)
+	}
+	check(1100, true, "new coin after the lookback")
+	// Non-aux kawpow index entries do not count (ParentHeight unknown).
+	kh := h
+	kh.PrevBlock = tip.Hash
+	k := NewBlockIndex(kh, tip)
+	k.ParentHeight = -1
+	tip = k
+	check(623, true, "unknown parent height skipped")
 }
 
 func TestParentInfo(t *testing.T) {

@@ -33,8 +33,11 @@ const (
 // 9,000,000 (~2034 at 1 block/min), light cache ~170 MB. Raise it in a future release if needed.
 var KawPowMaxEpoch = 1200
 
-// kawpowCacheEntries is the number of epoch light caches kept in memory (LRU).
-const kawpowCacheEntries = 2
+// kawpowCacheEntries is the number of epoch light caches kept in memory (LRU). It matches
+// consensus.MaxKawPowParentEpochs (8): with several KawPow parent coins merge-mining at once (each at its own epoch),
+// a smaller LRU would rebuild a cache on almost every kawpow block during sync. Memory: ~16 MB + 128 KB per epoch
+// each (Ravencoin epoch 623: ~96 MB; the smaller KawPow coins: ~30-50 MB), built only for epochs actually seen.
+const kawpowCacheEntries = 8
 
 func fnv1(u, v uint32) uint32  { return (u * fnvPrime) ^ v }
 func fnv1a(u, v uint32) uint32 { return (u ^ v) * fnvPrime }
