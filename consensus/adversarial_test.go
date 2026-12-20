@@ -188,29 +188,16 @@ func TestDeepReorgRefusedByFinality(t *testing.T) {
 	}
 	t.Logf("honest chain height %d, last final %d", tip.Height, lf.Height)
 	for _, forkH := range []int64{0, lf.Height / 2, lf.Height - 1} {
+		// The first block of such a branch is refused at the header, before any proof-of-work check, and is not
+		// indexed: the attacker cannot even start the branch, whatever weight it would have reached.
 		att := &testMiner{t: t, p: m.p, c: m.c, salt: fmt.Sprintf("deep-%d", forkH)}
-		prev := m.c.AtHeight(forkH)
-		refused := 0
-		n := int(tip.Height-forkH) + 30 // 30 blocks longer than the honest suffix
-		for _, a := range rr(n, 2) {
-			x, d, c, err := att.add(att.nextBlock(prev, a, false))
-			switch {
-			case errors.Is(err, ErrReorgBelowFinal):
-				refused++
-			case err != nil:
-				t.Fatal(err)
-			}
-			if len(d) != 0 || len(c) != 0 {
-				t.Fatalf("fork at %d: reorg reported", forkH)
-			}
-			prev = x
+		ab := att.nextBlock(m.c.AtHeight(forkH), rr(1, 2)[0], false)
+		if _, d, c, err := att.add(ab); !errors.Is(err, ErrForkBelowFinal) || len(d) != 0 || len(c) != 0 {
+			t.Fatalf("fork at %d: got %v", forkH, err)
 		}
-		hw := new(big.Int).Sub(tip.Weight, m.c.AtHeight(forkH).Weight)
-		aw := new(big.Int).Sub(prev.Weight, m.c.AtHeight(forkH).Weight)
-		t.Logf("fork at %d (%d below final): attacker %d blocks, %.2fx the honest weight: %d activation attempts refused, tip kept",
-			forkH, lf.Height-forkH, n, ratio(aw, hw), refused)
-		if m.c.Tip() != tip || refused == 0 || m.c.LastFinal() != lf {
-			t.Fatalf("fork at %d: tip moved or final changed", forkH)
+		t.Logf("fork at %d (%d below final): first header refused, nothing indexed, tip kept", forkH, lf.Height-forkH)
+		if m.c.Get(ab.Hash()) != nil || m.c.Tip() != tip || m.c.LastFinal() != lf {
+			t.Fatalf("fork at %d: branch indexed, tip moved or final changed", forkH)
 		}
 	}
 }

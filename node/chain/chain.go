@@ -580,6 +580,10 @@ func (c *Chain) processBlock(b *types.Block) error {
 		if errors.Is(err, consensus.ErrInvalidBlock) {
 			return ErrKnownInvalid
 		}
+		if errors.Is(err, consensus.ErrForkBelowFinal) {
+			// Not stored, not verified; no ban: a node coming back from a stale fork sends these in good faith.
+			return ruleErr(0, fmt.Errorf("block %s: %w", h, err))
+		}
 		if built && errors.Is(err, consensus.ErrAuxParentPow) {
 			return c.randomXPowError(h, err)
 		}

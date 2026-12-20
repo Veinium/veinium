@@ -12,7 +12,12 @@ var (
 	ErrOrphan          = errors.New("chain: orphan header (parent unknown)")
 	ErrReorgBelowFinal = errors.New("chain: reorg would disconnect a final block")
 	ErrInvalidBlock    = errors.New("chain: block or an ancestor is invalid")
-	ErrUnknownBlock    = errors.New("chain: unknown block index")
+	// ErrForkBelowFinal: the header extends a branch that leaves the active chain below the last final block. Such
+	// a branch can never become the active chain (Connect refuses it with ErrReorgBelowFinal), so its headers are
+	// refused before any proof-of-work check and its blocks are never stored. Without this, anyone could fork
+	// from an old block, where the difficulty was low, and make nodes verify and store 2 MB blocks without limit.
+	ErrForkBelowFinal = errors.New("chain: branch forks below the last final block")
+	ErrUnknownBlock   = errors.New("chain: unknown block index")
 )
 
 // MaxOrphanHeaders bounds the orphan header pool (oldest evicted first).
@@ -223,6 +228,15 @@ func (c *Chain) acceptHeader(h types.Header, aux *types.AuxPow, now int64, check
 		return nil, ErrBadAlgo
 	}
 	if check {
+		if lf := c.lastFinal(); lf != nil {
+			fork := prev
+			for fork != nil && (fork.Height >= int64(len(c.main)) || c.main[fork.Height] != fork) {
+				fork = fork.Parent
+			}
+			if fork == nil || fork.Height < lf.Height {
+				return nil, ErrForkBelowFinal
+			}
+		}
 		// Disabled algo: reject before any PoW work.
 		if !c.p.AlgoEnabled(h.Algo(), prev.Height+1) {
 			return nil, ErrAlgoDisabled

@@ -49,6 +49,11 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
   from a template (getblocktemplate, createauxblock, generatetoaddress) was then invalid until the transaction
   expired, 72 hours later. Non-final transactions are now refused by the pool (`non-final`) and left out of
   templates. Confirmed on the old code: the pool accepted the transaction and the next mined block was rejected.
+- **chain: old cheap blocks could fill a node's disk** (internal review). A block on a branch leaving the active
+  chain below the last final block can never become active, yet its proof of work was verified and the block was
+  stored. Forking from an old block, where the difficulty was low, let anyone make nodes store 2 MB blocks without
+  limit. Such headers are now refused before any proof-of-work check and nothing is stored (no ban: a node
+  returning from a stale fork sends them in good faith).
 - mining: the random bytes of the node's own coinbase never contain the merged-mining magic.
 - p2p: a node no longer advertises the address of a peer it would not accept itself (non-routable, system port).
 

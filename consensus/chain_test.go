@@ -123,28 +123,17 @@ func TestChainRefusesReorgBelowFinal(t *testing.T) {
 		t.Fatal("LastFinal function")
 	}
 
-	// A heavier branch forking at genesis would disconnect final blocks: refused.
+	// A branch forking at genesis would disconnect final blocks: its very first header is refused, before any
+	// proof-of-work check, and nothing of it is indexed (ErrForkBelowFinal).
 	side := &testMiner{t: t, p: m.p, c: m.c, salt: "attacker"}
-	prev := m.c.Genesis()
-	refused := false
-	for _, a := range rr(20, 1) {
-		x, d, c, err := side.add(side.nextBlock(prev, a, false))
-		if errors.Is(err, ErrReorgBelowFinal) {
-			refused = true
-		} else if err != nil {
-			t.Fatal(err)
-		}
-		if len(d) != 0 || len(c) != 0 {
-			t.Fatal("must not report a reorg")
-		}
-		prev = x
+	sb := side.nextBlock(m.c.Genesis(), rr(1, 1)[0], false)
+	if _, _, _, err := side.add(sb); !errors.Is(err, ErrForkBelowFinal) {
+		t.Fatalf("branch below final: got %v", err)
 	}
-	if !refused || m.c.Tip() != tip {
-		t.Fatalf("reorg below final not refused (tip %d)", m.c.Tip().Height)
+	if m.c.Get(sb.Hash()) != nil || m.c.Tip() != tip {
+		t.Fatalf("refused branch was indexed or the tip moved (tip %d)", m.c.Tip().Height)
 	}
-	if prev.Weight.Cmp(tip.Weight) <= 0 {
-		t.Fatal("attacker branch should be heavier")
-	}
+	var prev *BlockIndex
 	// Forking exactly AT the final block keeps it: allowed when heavier.
 	honest := &testMiner{t: t, p: m.p, c: m.c, salt: "honest"}
 	prev = lf
@@ -298,16 +287,11 @@ func TestChainInvalidateFinalRefusedAndSticky(t *testing.T) {
 		t.Fatalf("sticky finality: %v", m.c.LastFinal().Height)
 	}
 	side := &testMiner{t: t, p: m.p, c: m.c, salt: "s2"}
-	prev := main[lf.Height-2]
-	refused := false
-	for _, a := range rr(14, 0) {
-		x, _, _, err := side.add(side.nextBlock(prev, a, false))
-		if errors.Is(err, ErrReorgBelowFinal) {
-			refused = true
-		}
-		prev = x
+	sb := side.nextBlock(main[lf.Height-2], rr(1, 0)[0], false)
+	if _, _, _, err := side.add(sb); !errors.Is(err, ErrForkBelowFinal) {
+		t.Fatalf("branch below the sticky final block: got %v", err)
 	}
-	if !refused || m.c.Tip() != main[6] {
+	if m.c.Get(sb.Hash()) != nil || m.c.Tip() != main[6] {
 		t.Fatal("reorg below sticky final")
 	}
 }
