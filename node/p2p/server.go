@@ -1720,7 +1720,8 @@ func (p *Peer) onTx(tx *types.Tx) {
 	}
 	if err == nil || errors.Is(err, mempool.ErrDuplicate) || errors.Is(err, mempool.ErrMissing) ||
 		errors.Is(err, mempool.ErrInChain) || errors.Is(err, mempool.ErrConflict) || errors.Is(err, mempool.ErrLowFee) ||
-		errors.Is(err, mempool.ErrFull) || errors.Is(err, mempool.ErrNonStandard) {
+		errors.Is(err, mempool.ErrFull) || errors.Is(err, mempool.ErrNonStandard) ||
+		errors.Is(err, mempool.ErrNonFinal) { // policy, not misbehaviour: older nodes still relay non-final txs
 		return
 	}
 	// Consensus-invalid transaction (bad signature, malformed values...).
