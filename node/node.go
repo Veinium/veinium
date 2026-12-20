@@ -171,7 +171,7 @@ func New(cfg Config) (*Node, error) {
 	}
 	n.P2P = p2p.New(p2p.Config{Params: p, Listen: listen, Connect: cfg.Connect, AddNode: cfg.AddNode, Log: cfg.Log,
 		DialInterval: cfg.DialInterval, DataDir: cfg.DataDir, SeedNodes: cfg.SeedNodes, NoDNSSeed: cfg.NoDNSSeed,
-		BanLoopback: cfg.BanLoopback}, n.Chain, n.Mempool)
+		BanLoopback: cfg.BanLoopback, AllowLocalAddrs: p.Name == "regtest"}, n.Chain, n.Mempool)
 	n.Mempool.OnAccept = func(tx *types.Tx) {
 		n.P2P.RelayTx(tx)
 		if n.Wallet != nil {

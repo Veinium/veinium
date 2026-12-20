@@ -4,6 +4,27 @@ All notable changes to Veinium (vein-core). Versions follow [Semantic Versioning
 builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were reconstructed from the git history
 (those builds were not tagged).
 
+## [Unreleased]
+
+### Security
+- **p2p: the connection manager could be made to dial thousands of addresses chosen by a peer** (reported by
+  Mehmet, 2026-12-20). With fewer than 8 outbound peers, one pass dialed every address of the address book (up to
+  2000), one after the other, with no limit re-check; gossiped loopback, private and link-local addresses on any
+  port were stored and dialed. A peer could use a node to open connections into the node's own machine and LAN,
+  take its peer slots with outbound connections, and block peer maintenance (pings, timeouts) for hours with dead
+  addresses. Now: a pass dials at most the outbound deficit (never above 8) and the limits are checked again
+  before and after each dial; dials run in parallel, so a pass lasts one dial timeout at most; on mainnet and
+  testnet only routable addresses on ports 1024 and above are stored or dialed, and `peers.dat` is cleaned on
+  load; one host can hold 4 entries of the address book and one network group (IPv4 /16, IPv6 /32) 64; outbound
+  peers from the book are one per host and two per network group at most. `-connect` and `-addnode` peers are not
+  affected. Regtest keeps accepting local addresses.
+- **p2p: a peer that stopped reading could make the node queue hundreds of megabytes of replies** (reported by
+  Mehmet, 2026-12-20). Only getdata answers were bound by the 8 MiB send budget: repeated getheaders (162 KB per
+  reply) or mempool requests filled the 2048-message queue first (332 MB per peer, more with a large mempool).
+  Now every reply handler (getheaders, getblocks, mempool, getaddr, getdata) waits for the peer to drain below
+  8 MiB and disconnects it after 60 s; any peer above 16 MiB of queued data is disconnected at once, whatever the
+  message; the mempool is sent to a peer at most once per 30 s.
+
 ## [1.0.0-testnet9] - 2026-12-19
 
 ### Changed

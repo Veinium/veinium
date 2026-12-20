@@ -23,6 +23,9 @@ const (
 	addrFile        = "peers.dat"
 	banFile         = "banlist.json"
 	maxAddrFailures = 3                // forget a never-connected address after this many failed dials
+	maxAddrPerHost  = 4                // address book entries per IP (several nodes behind one address)
+	maxAddrPerGroup = 64               // address book entries per network group (IPv4 /16, IPv6 /32)
+	minGossipPort   = 1024             // gossiped addresses on system ports (ssh, smtp, http...) are never stored
 	addrHorizon     = 30 * 24 * 3600   // forget addresses not seen for 30 days
 	seedRetry       = 60 * time.Second // retry seeding while the address book is empty
 	oneShotTimeout  = 30 * time.Second
@@ -35,6 +38,8 @@ type addrInfo struct {
 	LastSeen    int64  `json:"seen"`
 	LastSuccess int64  `json:"ok,omitempty"`
 	Attempts    int    `json:"tries,omitempty"`
+
+	host, group string // cached by bookRoomLocked
 }
 
 func (a *addrInfo) netAddr() (NetAddr, bool) {
@@ -92,7 +97,9 @@ func (s *Server) loadAddrs() {
 	}
 	now := time.Now().Unix()
 	for _, a := range fd.Addrs {
-		if _, ok := a.netAddr(); !ok || now-a.LastSeen > addrHorizon {
+		na, ok := a.netAddr()
+		if !ok || now-a.LastSeen > addrHorizon || !s.gossipable(na) || !s.bookRoomLocked(na.IP) {
+			s.addrDirty = true // an entry is dropped: rewrite the file without it
 			continue
 		}
 		if len(s.addrs) >= maxAddrBook {
@@ -124,7 +131,7 @@ func (s *Server) saveAddrsLocked() {
 // addAddrLocked inserts or refreshes an address; returns true if it is new. When the book is full the entry seen
 // least recently (never a successful one if possible) is evicted.
 func (s *Server) addAddrLocked(na NetAddr) bool {
-	if na.Port == 0 || na.IP == nil || na.IP.IsUnspecified() || na.IP.IsMulticast() {
+	if !s.gossipable(na) {
 		return false
 	}
 	key := na.String()
@@ -138,6 +145,9 @@ func (s *Server) addAddrLocked(na NetAddr) bool {
 			a.LastSeen = seen
 			s.addrDirty = true
 		}
+		return false
+	}
+	if !s.bookRoomLocked(na.IP) {
 		return false
 	}
 	if len(s.addrs) >= maxAddrBook {
@@ -162,6 +172,88 @@ func (s *Server) addAddrLocked(na NetAddr) bool {
 	s.addrs[key] = &addrInfo{Addr: key, Services: na.Services, LastSeen: seen}
 	s.addrDirty = true
 	return true
+}
+
+// gossipable reports whether an address may be stored in the address book and dialed by the connection manager.
+// On a public network: a routable unicast IP and a port outside the system range. Anything else (loopback, private,
+// link-local, carrier NAT, documentation and reserved ranges, port 0-1023) would let a peer aim this node's
+// outbound connections at its own machine, its LAN or well-known services.
+func (s *Server) gossipable(na NetAddr) bool {
+	if na.Port == 0 || na.IP == nil || na.IP.IsUnspecified() || na.IP.IsMulticast() {
+		return false
+	}
+	if s.cfg.AllowLocalAddrs {
+		return true
+	}
+	return na.Port >= minGossipPort && routable(na.IP)
+}
+
+// routable reports whether ip is a public unicast address.
+func routable(ip net.IP) bool {
+	if ip == nil || ip.IsUnspecified() || ip.IsLoopback() || ip.IsPrivate() || ip.IsMulticast() ||
+		ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsInterfaceLocalMulticast() {
+		return false
+	}
+	if v4 := ip.To4(); v4 != nil {
+		a, b, c := v4[0], v4[1], v4[2]
+		if a == 0 || a >= 240 { // "this network", reserved, broadcast
+			return false
+		}
+		if a == 100 && b&0xc0 == 64 { // 100.64.0.0/10 carrier-grade NAT (also Tailscale)
+			return false
+		}
+		if a == 192 && b == 0 && (c == 0 || c == 2) { // IETF protocol assignments, TEST-NET-1
+			return false
+		}
+		if a == 198 && (b == 18 || b == 19) { // benchmarking
+			return false
+		}
+		if (a == 198 && b == 51 && c == 100) || (a == 203 && b == 0 && c == 113) { // TEST-NET-2, TEST-NET-3
+			return false
+		}
+		return true
+	}
+	if len(ip) != net.IPv6len || ip[0]&0xe0 != 0x20 { // global unicast is 2000::/3
+		return false
+	}
+	if ip[0] == 0x20 && ip[1] == 0x01 && ip[2] == 0x0d && ip[3] == 0xb8 { // 2001:db8::/32 documentation
+		return false
+	}
+	return true
+}
+
+// netGroup is the network group of an address: the /16 of an IPv4 address, the /32 of an IPv6 address.
+func netGroup(ip net.IP) string {
+	if v4 := ip.To4(); v4 != nil {
+		return strconv.Itoa(int(v4[0])) + "." + strconv.Itoa(int(v4[1]))
+	}
+	if len(ip) == net.IPv6len {
+		return "v6:" + ip[:4].String()
+	}
+	return ""
+}
+
+// bookRoomLocked reports whether the address book may take one more entry for ip (s.mu held): one host and one
+// network group can only hold a small share of the book, so a single peer cannot fill it with its own addresses.
+func (s *Server) bookRoomLocked(ip net.IP) bool {
+	if s.cfg.AllowLocalAddrs {
+		return true
+	}
+	host, group := ip.String(), netGroup(ip)
+	nHost, nGroup := 0, 0
+	for _, a := range s.addrs {
+		if a.host == "" {
+			a.host = hostOf(a.Addr)
+			a.group = netGroup(net.ParseIP(a.host))
+		}
+		if a.host == host {
+			nHost++
+		}
+		if a.group == group {
+			nGroup++
+		}
+	}
+	return nHost < maxAddrPerHost && nGroup < maxAddrPerGroup
 }
 
 // AddrCount returns the size of the address book.
@@ -267,7 +359,7 @@ func (s *Server) seed() {
 	s.lastSeed = time.Now()
 	s.mu.Unlock()
 	for _, a := range s.cfg.SeedNodes {
-		if err := s.connect(a, true); err != nil {
+		if err := s.connect(a, true, false); err != nil {
 			s.log.Printf("p2p: seed node %s: %v", a, err)
 		}
 	}

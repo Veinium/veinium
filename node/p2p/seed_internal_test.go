@@ -18,7 +18,10 @@ func TestDNSSeeding(t *testing.T) {
 	defer func() { DNSSeeds[p.Name] = old }()
 	s := New(Config{Params: p, Log: testutil.Logger(t)}, c, mempool.New(c))
 	asked := ""
-	s.lookupHost = func(h string) ([]string, error) { asked = h; return []string{"10.0.0.7", "bogus", "10.0.0.8"}, nil }
+	s.lookupHost = func(h string) ([]string, error) {
+		asked = h
+		return []string{"45.33.1.7", "bogus", "45.33.1.8", "10.0.0.9", "127.0.0.1"}, nil
+	}
 	s.seed()
 	if asked != "seed.invalid" || s.AddrCount() != 2 {
 		t.Fatalf("dns seeding: asked %q, %d addresses", asked, s.AddrCount())
@@ -40,7 +43,9 @@ func TestAddrBookBounds(t *testing.T) {
 	clk := testutil.NewClock()
 	c := testutil.OpenChain(t, t.TempDir(), clk)
 	defer c.Close()
-	s := New(Config{Params: consensus.RegTestParams(), Log: testutil.Logger(t)}, c, nil)
+	// AllowLocalAddrs: the bounds of the book itself are tested here with test-cluster addresses (the routable-only
+	// rules of public networks are in outbound_limit_internal_test.go)
+	s := New(Config{Params: consensus.RegTestParams(), Log: testutil.Logger(t), AllowLocalAddrs: true}, c, nil)
 	var as []NetAddr
 	for i := 0; i < maxAddrBook+50; i++ {
 		as = append(as, NetAddr{Time: uint32(1_700_000_000 + i), IP: []byte{10, byte(i >> 16), byte(i >> 8), byte(i)}, Port: 1})

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	mrand "math/rand"
 	"net"
 	"sort"
 	"strconv"
@@ -38,7 +39,13 @@ const (
 	sendQueueSize      = 2048
 	maxKnownInv        = 20000
 	maxAddrBook        = 2000
-	maxHeaderHeights   = 200000
+	// maxDialsPerPass bounds the dials of one connection-manager pass to the fixed peers (-connect / -addnode);
+	// address-book dials are bounded by the outbound deficit, which is never above MaxOutbound.
+	maxDialsPerPass = 16
+	// maxOutboundPerGroup: at most this many address-book outbound peers per network group (IPv4 /16, IPv6 /32),
+	// and one per host, so one network cannot take all the outbound slots (eclipse resistance).
+	maxOutboundPerGroup = 2
+	maxHeaderHeights    = 200000
 	// maxQueuedSendBytes: getdata is answered only while less than this is waiting to be written to the peer.
 	maxQueuedSendBytes = 8 << 20
 	// maxQueuedBlocks bounds the per-peer download queue fed by headers (headers at the floor difficulty are
@@ -66,6 +73,11 @@ type Config struct {
 	BanLoopback bool
 	// DialInterval between connection manager passes (default 5s; tests use less).
 	DialInterval time.Duration
+	// AllowLocalAddrs accepts gossiped loopback / private / link-local addresses, any port, and turns off the
+	// per-host and per-group limits of the address book and of outbound dialing. Regtest and test clusters only
+	// (every node is on 127.0.0.1): on a public network such addresses would let a peer make this node dial into
+	// its own machine and LAN.
+	AllowLocalAddrs bool
 }
 
 // Server is the P2P node.
@@ -92,6 +104,7 @@ type Server struct {
 	noDial    map[string]time.Time // self / duplicate addresses not to dial again (until expiry)
 
 	lookupHost func(string) ([]string, error) // DNS (overridable in tests)
+	dial       func(addr string) (net.Conn, error)
 
 	listener net.Listener
 	quit     chan struct{}
@@ -118,7 +131,8 @@ func New(cfg Config, c *chain.Chain, mp *mempool.Mempool) *Server {
 	s := &Server{cfg: cfg, p: cfg.Params, chain: c, mp: mp, log: cfg.Log, nonce: binary.LittleEndian.Uint64(nb[:]),
 		peers: map[uint64]*Peer{}, outbound: map[string]*Peer{}, bans: map[string]time.Time{}, addrs: map[string]*addrInfo{},
 		requested: map[types.Hash]uint64{}, hdrHeight: map[types.Hash]int64{}, offsets: map[uint64]int64{},
-		lastDial: map[string]time.Time{}, noDial: map[string]time.Time{}, quit: make(chan struct{}), lookupHost: net.LookupHost}
+		lastDial: map[string]time.Time{}, noDial: map[string]time.Time{}, quit: make(chan struct{}), lookupHost: net.LookupHost,
+		dial: func(addr string) (net.Conn, error) { return net.DialTimeout("tcp", addr, dialTimeout) }}
 	s.loadAddrs()
 	s.loadBans()
 	c.Subscribe(s)
@@ -241,26 +255,65 @@ func hostOf(addr string) string {
 	return h
 }
 
-// Connect dials addr once (used by RPC addnode-like flows and tests).
-func (s *Server) Connect(addr string) error { return s.connect(addr, false) }
+const dialTimeout = 5 * time.Second
 
-// connect dials addr; a oneShot peer (seed node) is asked for addresses and disconnected once they arrive.
-func (s *Server) connect(addr string, oneShot bool) error {
+// ErrPeerSlotsFull: an outbound connection was not kept because the peer limits are reached.
+var ErrPeerSlotsFull = errors.New("peer slots full")
+
+// Connect dials addr once (used by RPC addnode-like flows and tests).
+func (s *Server) Connect(addr string) error { return s.connect(addr, false, false) }
+
+// connect dials addr; a oneShot peer (seed node) is asked for addresses and disconnected once they arrive. A
+// fromBook dial (address chosen by the connection manager from gossip) is also bound by MaxOutbound.
+func (s *Server) connect(addr string, oneShot, fromBook bool) error {
 	if s.IsBanned(hostOf(addr)) {
 		return errors.New("address is banned")
 	}
-	conn, err := net.DialTimeout("tcp", addr, 5*time.Second)
+	if !s.outboundSlot(fromBook) {
+		return ErrPeerSlotsFull // checked before dialing: no TCP connection is opened when the node is full
+	}
+	conn, err := s.dial(addr)
 	if err != nil {
 		return err
 	}
-	s.addPeer(conn, false, addr, oneShot)
+	if s.addPeerChecked(conn, false, addr, oneShot, fromBook) == nil {
+		return ErrPeerSlotsFull
+	}
 	return nil
 }
 
-func (s *Server) addPeer(conn net.Conn, inbound bool, dialAddr string, oneShot ...bool) *Peer {
-	p := newPeer(s, conn, inbound, dialAddr)
-	p.oneShot = len(oneShot) > 0 && oneShot[0]
+// outboundSlot reports whether one more outbound connection may be opened.
+func (s *Server) outboundSlot(fromBook bool) bool {
 	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.outboundSlotLocked(fromBook)
+}
+
+func (s *Server) outboundSlotLocked(fromBook bool) bool {
+	if len(s.peers) >= s.cfg.MaxPeers {
+		return false
+	}
+	return !fromBook || len(s.outbound) < MaxOutbound
+}
+
+func (s *Server) addPeer(conn net.Conn, inbound bool, dialAddr string, oneShot ...bool) *Peer {
+	return s.addPeerChecked(conn, inbound, dialAddr, len(oneShot) > 0 && oneShot[0], false)
+}
+
+// addPeerChecked registers a connection. Outbound connections are refused (conn closed, nil returned) when the peer
+// limits are reached: the limits are checked again here, under the lock, because several dials run in parallel.
+func (s *Server) addPeerChecked(conn net.Conn, inbound bool, dialAddr string, oneShot, fromBook bool) *Peer {
+	p := newPeer(s, conn, inbound, dialAddr)
+	p.oneShot = oneShot
+	s.mu.Lock()
+	if !inbound {
+		_, dup := s.outbound[dialAddr]
+		if dup || !s.outboundSlotLocked(fromBook) {
+			s.mu.Unlock()
+			conn.Close()
+			return nil
+		}
+	}
 	// Stop closes quit, then snapshots the peers under s.mu: a peer added after that (a dial or accept racing with
 	// shutdown) would never be disconnected and Stop would wait for it forever.
 	select {
@@ -438,53 +491,162 @@ func (s *Server) manager() {
 	}
 }
 
+// dialTarget is one address the connection manager dials in a pass.
+type dialTarget struct {
+	addr     string
+	fromBook bool // chosen from the address book (gossip), not a -connect / -addnode peer
+}
+
+// dialPass opens the outbound connections the node is missing. The number of dials of one pass is bounded: the
+// fixed peers (-connect / -addnode, at most maxDialsPerPass), then at most as many address-book addresses as there
+// are free outbound slots (never above MaxOutbound). They are dialed in parallel, so a pass lasts one dial timeout
+// at most and a book full of dead addresses cannot stall the manager (pings, timeouts, resync run after it).
 func (s *Server) dialPass() {
-	targets := append([]string(nil), s.cfg.Connect...)
-	targets = append(targets, s.cfg.AddNode...)
 	s.mu.Lock()
-	nOut := len(s.outbound)
-	if len(s.cfg.Connect) == 0 && nOut < MaxOutbound {
-		for a := range s.addrs {
-			targets = append(targets, a)
+	now := time.Now()
+	for a, t := range s.lastDial { // forget old dial times: the map stays as small as the recent dials
+		if now.Sub(t) >= 3*s.cfg.DialInterval {
+			delete(s.lastDial, a)
 		}
 	}
-	var todo []string
-	for _, a := range targets {
+	for a, until := range s.noDial {
+		if !now.Before(until) {
+			delete(s.noDial, a)
+		}
+	}
+	eligible := func(a string) bool {
 		if _, ok := s.outbound[a]; ok {
-			continue
+			return false
 		}
-		if t, ok := s.lastDial[a]; ok && time.Since(t) < 3*s.cfg.DialInterval {
-			continue
+		if _, ok := s.lastDial[a]; ok {
+			return false
 		}
-		if until, ok := s.noDial[a]; ok && time.Now().Before(until) {
-			continue
-		}
-		if len(s.peers) >= s.cfg.MaxPeers {
+		_, blocked := s.noDial[a]
+		return !blocked
+	}
+	free := s.cfg.MaxPeers - len(s.peers)
+	var todo []dialTarget
+	fixed := append(append([]string(nil), s.cfg.Connect...), s.cfg.AddNode...)
+	for _, a := range fixed {
+		if free <= 0 || len(todo) >= maxDialsPerPass {
 			break
 		}
-		s.lastDial[a] = time.Now()
-		todo = append(todo, a)
+		if !eligible(a) {
+			continue
+		}
+		s.lastDial[a] = now
+		todo = append(todo, dialTarget{addr: a})
+		free--
+	}
+	if len(s.cfg.Connect) == 0 {
+		deficit := MaxOutbound - len(s.outbound) - len(todo)
+		if deficit > free {
+			deficit = free
+		}
+		for _, a := range s.pickBookLocked(deficit, eligible) {
+			s.lastDial[a] = now
+			todo = append(todo, dialTarget{addr: a, fromBook: true})
+		}
 	}
 	s.mu.Unlock()
-	for _, a := range todo {
-		select {
-		case <-s.quit:
-			return
-		default:
-		}
-		if err := s.Connect(a); err != nil {
-			s.log.Printf("p2p: dial %s: %v", a, err)
-			s.mu.Lock()
-			if ai := s.addrs[a]; ai != nil {
-				ai.Attempts++
-				s.addrDirty = true
-				if ai.LastSuccess == 0 && ai.Attempts >= maxAddrFailures {
-					delete(s.addrs, a) // forget unreachable gossiped addresses
-				}
+
+	var wg sync.WaitGroup
+	for _, t := range todo {
+		wg.Add(1)
+		go func(t dialTarget) {
+			defer wg.Done()
+			select {
+			case <-s.quit:
+				return
+			default:
 			}
-			s.mu.Unlock()
+			s.dialOne(t)
+		}(t)
+	}
+	wg.Wait()
+}
+
+// dialOne dials one target of a pass and records a failure in the address book.
+func (s *Server) dialOne(t dialTarget) {
+	err := s.connect(t.addr, false, t.fromBook)
+	if err == nil || errors.Is(err, ErrPeerSlotsFull) {
+		return // slots filled meanwhile: not a fault of the address
+	}
+	s.log.Printf("p2p: dial %s: %v", t.addr, err)
+	s.mu.Lock()
+	if ai := s.addrs[t.addr]; ai != nil {
+		ai.Attempts++
+		s.addrDirty = true
+		if ai.LastSuccess == 0 && ai.Attempts >= maxAddrFailures {
+			delete(s.addrs, t.addr) // forget unreachable gossiped addresses
 		}
 	}
+	s.mu.Unlock()
+}
+
+// pickBookLocked chooses at most n address-book addresses to dial (s.mu held): at random, alternating between
+// addresses that already worked and new ones, never an address that fails the gossip rules (a book written by an
+// older version may hold some), one per host and at most maxOutboundPerGroup per network group, counting the
+// outbound peers the node already has.
+func (s *Server) pickBookLocked(n int, eligible func(string) bool) []string {
+	if n <= 0 {
+		return nil
+	}
+	hosts, groups := map[string]bool{}, map[string]int{}
+	if !s.cfg.AllowLocalAddrs {
+		for a := range s.outbound {
+			h := hostOf(a)
+			hosts[h] = true
+			groups[netGroup(net.ParseIP(h))]++
+		}
+	}
+	var tried, fresh []string
+	for a, ai := range s.addrs {
+		if !eligible(a) {
+			continue
+		}
+		if na, ok := ai.netAddr(); !ok || !s.gossipable(na) {
+			continue
+		}
+		if ai.LastSuccess > 0 {
+			tried = append(tried, a)
+		} else {
+			fresh = append(fresh, a)
+		}
+	}
+	sort.Strings(tried) // map order is not uniform: sort, then shuffle
+	sort.Strings(fresh)
+	mrand.Shuffle(len(tried), func(i, j int) { tried[i], tried[j] = tried[j], tried[i] })
+	mrand.Shuffle(len(fresh), func(i, j int) { fresh[i], fresh[j] = fresh[j], fresh[i] })
+	var out []string
+	take := func(list *[]string) bool {
+		for len(*list) > 0 {
+			a := (*list)[0]
+			*list = (*list)[1:]
+			if !s.cfg.AllowLocalAddrs {
+				h := hostOf(a)
+				g := netGroup(net.ParseIP(h))
+				if hosts[h] || groups[g] >= maxOutboundPerGroup {
+					continue
+				}
+				hosts[h] = true
+				groups[g]++
+			}
+			out = append(out, a)
+			return true
+		}
+		return false
+	}
+	for i := 0; len(out) < n; i++ {
+		first, second := &tried, &fresh
+		if i%2 == 1 {
+			first, second = &fresh, &tried
+		}
+		if !take(first) && !take(second) {
+			break
+		}
+	}
+	return out
 }
 
 func indexOf(xs []string, x string) (int, bool) {
@@ -683,6 +845,7 @@ type Peer struct {
 	sendBytes   atomic.Int64 // payload bytes queued in sendCh, not yet written
 
 	mu          sync.Mutex
+	lastMempool time.Time // last mempool request answered
 	version     *VersionMsg
 	listenAddr  *NetAddr
 	queue       []types.Hash
@@ -784,8 +947,23 @@ func (p *Peer) disconnect(reason string) {
 	})
 }
 
+// maxSendBufferBytes is the hard limit of the payload bytes queued for one peer, whatever the message type
+// (replies and relayed announcements alike): above it the peer is not reading and is disconnected. It leaves room
+// for the soft limit (maxQueuedSendBytes, where request handlers wait) plus two messages of the largest size.
+const maxSendBufferBytes = maxQueuedSendBytes + 2*MaxPayload
+
+// mempoolReplyInterval: a peer gets the mempool contents at most this often (the reply walks the whole pool).
+const mempoolReplyInterval = 30 * time.Second
+
+// sendRoomTimeout: how long a request handler waits for a peer to drain its send buffer (tests shorten it).
+var sendRoomTimeout = BlockTimeout
+
 func (p *Peer) send(cmd string, payload []byte) {
-	p.sendBytes.Add(int64(len(payload)))
+	if p.sendBytes.Add(int64(len(payload))) > maxSendBufferBytes {
+		p.sendBytes.Add(-int64(len(payload)))
+		go p.disconnect("send buffer overflow")
+		return
+	}
 	select {
 	case p.sendCh <- &Message{Command: cmd, Payload: payload}:
 	case <-p.quit:
@@ -796,11 +974,12 @@ func (p *Peer) send(cmd string, payload []byte) {
 	}
 }
 
-// waitSendRoom blocks the peer's read loop while more than maxQueuedSendBytes are waiting to be written to it
-// (getdata answers): a peer asking for 50,000 blocks at once cannot make the node buffer gigabytes, it is served
-// as fast as it reads. False if the peer disconnected or did not drain within BlockTimeout.
+// waitSendRoom blocks the peer's read loop while more than maxQueuedSendBytes are waiting to be written to it.
+// Every handler that answers a request with data calls it first (getdata, getheaders, getblocks, mempool,
+// getaddr): a peer that asks again and again without reading cannot make the node buffer its replies, it is served
+// as fast as it reads. False if the peer disconnected or did not drain within sendRoomTimeout.
 func (p *Peer) waitSendRoom() bool {
-	deadline := time.Now().Add(BlockTimeout)
+	deadline := time.Now().Add(sendRoomTimeout)
 	for p.sendBytes.Load() > maxQueuedSendBytes || len(p.sendCh) > sendQueueSize/2 {
 		select {
 		case <-p.quit:
@@ -989,6 +1168,9 @@ func (p *Peer) handle(m *Message) error {
 		if err != nil {
 			return err
 		}
+		if !p.waitSendRoom() {
+			return nil
+		}
 		from := p.s.chain.FindLocatorFork(lm.Locator)
 		p.noteLocatorHeight(lm.Locator, from)
 		hs := p.s.chain.MainHeaders(from, lm.Stop, MaxHeadersMsg)
@@ -997,6 +1179,9 @@ func (p *Peer) handle(m *Message) error {
 		lm, err := DecodeLocator(m.Payload)
 		if err != nil {
 			return err
+		}
+		if !p.waitSendRoom() {
+			return nil
 		}
 		from := p.s.chain.FindLocatorFork(lm.Locator)
 		p.noteLocatorHeight(lm.Locator, from)
@@ -1048,7 +1233,7 @@ func (p *Peer) handle(m *Message) error {
 		p.onAddr(as)
 	case "getaddr":
 		// Answered once per connection and only to inbound peers (limits address-book fingerprinting).
-		if p.inbound && p.sentAddr.CompareAndSwap(false, true) {
+		if p.inbound && p.sentAddr.CompareAndSwap(false, true) && p.waitSendRoom() {
 			if as := p.s.knownAddrs(MaxAddrMsg); len(as) > 0 {
 				p.send("addr", EncodeAddr(as))
 			}
@@ -1168,6 +1353,9 @@ func (p *Peer) onMempool() {
 	if p.s.mp == nil {
 		return
 	}
+	if !p.mempoolReplyAllowed(time.Now()) || !p.waitSendRoom() {
+		return
+	}
 	var inv []InvVect
 	for _, d := range p.s.mp.Txs() {
 		p.markKnown(d.ID)
@@ -1175,11 +1363,25 @@ func (p *Peer) onMempool() {
 		if len(inv) == MaxInvMsg {
 			p.send("inv", EncodeInv(inv))
 			inv = nil
+			if !p.waitSendRoom() {
+				return
+			}
 		}
 	}
 	if len(inv) > 0 {
 		p.send("inv", EncodeInv(inv))
 	}
+}
+
+// mempoolReplyAllowed rate-limits mempool requests: one reply per mempoolReplyInterval and per peer.
+func (p *Peer) mempoolReplyAllowed(now time.Time) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.lastMempool.IsZero() && now.Sub(p.lastMempool) < mempoolReplyInterval {
+		return false
+	}
+	p.lastMempool = now
+	return true
 }
 
 // onNotFound releases blocks the peer cannot serve (pruned, reorged away) so they are fetched elsewhere.
