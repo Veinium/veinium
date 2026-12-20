@@ -308,6 +308,9 @@ v1 scripts: P2PKH only (`OP_DUP OP_HASH160 <20> OP_EQUALVERIFY OP_CHECKSIG`; no 
 SIGHASH_ALL legacy sighash. Addresses: Base58Check, version byte 0x46 (mainnet, starts with 'V'),
 0x7f (testnet and regtest, starts with 't'). Coinbase: input prevout null, scriptSig = BIP34 height + extra.
 
+A non-coinbase transaction larger than 100,000 bytes (`MaxTxSize`) makes its block invalid (public testnet: from
+height 5000; mainnet: from genesis): legacy signature hashing is quadratic in the transaction size.
+
 ## 10. Network
 
 Magic mainnet `0xf7 0x56 0x4e 0x4d` (0xf7 "VNM"), testnet3 `0xf7 0x76 0x6e 0x33` (0xf7 "vn3"; default data

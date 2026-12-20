@@ -59,6 +59,11 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
   a fresh allowance (measured on the public testnet explorer: 109 of 150 parallel requests limited without the
   header, 0 of 150 with it). The explorer now uses the address appended by the proxy, and counts an IPv6 /64 as
   one client.
+- **consensus: a miner could stall every node with one giant transaction** (internal review). Signature hashing is
+  quadratic in the transaction size: a single 2 MB transaction with 13,600 inputs costs about 30 s of hashing on a
+  fast desktop CPU (measured), at every block that contains one. A non-coinbase transaction larger than 100,000
+  bytes now makes its block invalid (public testnet: from height 5000; mainnet: from genesis). 100,000 bytes has
+  been the relay limit since the first release, so no wallet builds a larger one.
 - mining: the random bytes of the node's own coinbase never contain the merged-mining magic.
 - p2p: a node no longer advertises the address of a peer it would not accept itself (non-routable, system port).
 

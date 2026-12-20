@@ -117,3 +117,41 @@ func TestFiroPowParentMustBeTerminalEpoch(t *testing.T) {
 		t.Fatalf("regtest has no such rule: %v", err)
 	}
 }
+
+// A non-coinbase transaction above MaxTxSize makes its block invalid (quadratic signature hashing).
+func TestMaxTxSizeIsConsensus(t *testing.T) {
+	m := newTestMiner(t)
+	g := m.c.Genesis()
+	big := func(size int) *types.Tx {
+		tx := &types.Tx{Version: 1, Outputs: []types.TxOut{{Value: 1000, ScriptPubKey: P2PKHScript([20]byte{1})}}}
+		for i := 0; len(tx.Bytes()) < size; i++ {
+			tx.Inputs = append(tx.Inputs, types.TxIn{Prev: types.OutPoint{TxID: h32("x"), Index: uint32(i)},
+				Sequence: 0xffffffff, ScriptSig: make([]byte, 106)})
+		}
+		for len(tx.Bytes()) > size { // trim the last script to land exactly on size
+			in := &tx.Inputs[len(tx.Inputs)-1]
+			in.ScriptSig = in.ScriptSig[:len(in.ScriptSig)-1]
+		}
+		return tx
+	}
+	with := func(tx *types.Tx) *types.Block {
+		b := m.nextBlock(g, types.AlgoSHA256D, false)
+		b.Txs = append(b.Txs, tx)
+		b.Header.MerkleRoot = b.TxMerkleRoot()
+		return b
+	}
+	if err := CheckContextual(with(big(MaxTxSize)), g, m.p, farFuture); err != nil {
+		t.Fatalf("a transaction of exactly MaxTxSize: %v", err)
+	}
+	if err := CheckContextual(with(big(MaxTxSize+1)), g, m.p, farFuture); !errors.Is(err, ErrTxTooLarge) {
+		t.Fatalf("a transaction one byte above MaxTxSize: got %v", err)
+	}
+	old := *m.p
+	old.MaxTxSizeHeight = g.Height + 2
+	if err := CheckContextual(with(big(MaxTxSize+1)), g, &old, farFuture); err != nil {
+		t.Fatalf("below the activation height: %v", err)
+	}
+	if MainNetParams().MaxTxSizeHeight != 0 || TestNetParams().MaxTxSizeHeight != TestNetCoinbaseNoAuxMagicHeight {
+		t.Fatal("activation heights")
+	}
+}

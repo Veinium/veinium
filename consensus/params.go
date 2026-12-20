@@ -17,6 +17,12 @@ const (
 	MaxMoney int64 = 21_024_000 * CoinUnit
 	// MaxBlockSize is the maximum serialized block size in bytes.
 	MaxBlockSize = 2_000_000
+	// MaxTxSize is the maximum serialized size of a non-coinbase transaction in a block (from
+	// Params.MaxTxSizeHeight). Signature hashing is quadratic in the transaction size (every input hashes the whole
+	// transaction): one 2 MB transaction with 13,600 inputs costs about 30 s of hashing on a fast desktop CPU,
+	// which a miner could use to stall every node at each of its blocks. At 100,000 bytes (the relay limit since
+	// the first release, so no wallet ever makes a larger one) a block full of such transactions costs under 2 s.
+	MaxTxSize = 100_000
 	// MedianTimeSpan is the number of blocks used for the median-time-past rule (SPEC §4).
 	MedianTimeSpan = 11
 	// MaxAuxChainBranch is the maximum aux chain merkle branch length (Namecoin: 30).
@@ -89,6 +95,10 @@ type Params struct {
 	// MaxFiroPowEpochDelta of it: one block with a made-up parent at epoch 0 shut real Firo miners out.
 	FiroPowMinParentHeight int64
 	FiroPowMinParentFrom   int64
+
+	// MaxTxSizeHeight is the first height at which a non-coinbase transaction larger than MaxTxSize makes its block
+	// invalid (ErrTxTooLarge). 0 = from genesis (mainnet, regtest).
+	MaxTxSizeHeight int64
 
 	// CoinbaseNoAuxMagicHeight is the first height at which a Veinium coinbase input script must not contain the
 	// merged-mining magic (ErrCoinbaseAuxMagic). 0 = from genesis (mainnet, regtest).
@@ -281,6 +291,7 @@ func TestNetParams() *Params {
 	p.KawPowMultiParentHeight = TestNetKawPowMultiParentHeight
 	p.CoinbaseNoAuxMagicHeight = TestNetCoinbaseNoAuxMagicHeight
 	p.FiroPowMinParentFrom = TestNetCoinbaseNoAuxMagicHeight // same upgrade deadline
+	p.MaxTxSizeHeight = TestNetCoinbaseNoAuxMagicHeight
 	p.Genesis = genesisFor(p, &testGenesis)
 	p.GenesisHash = p.Genesis.Hash()
 	return p

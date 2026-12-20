@@ -172,6 +172,13 @@ func CheckContextual(b *types.Block, prev *BlockIndex, p *Params, now int64) err
 	if height >= p.CoinbaseNoAuxMagicHeight && bytes.Contains(b.Txs[0].Inputs[0].ScriptSig, MergedMiningMagic) {
 		return ErrCoinbaseAuxMagic
 	}
+	if height >= p.MaxTxSizeHeight {
+		for _, tx := range b.Txs[1:] {
+			if len(tx.Bytes()) > MaxTxSize {
+				return fmt.Errorf("%w: %d bytes (max %d)", ErrTxTooLarge, len(tx.Bytes()), MaxTxSize)
+			}
+		}
+	}
 	mtp := prev.MedianTimePast()
 	for _, tx := range b.Txs {
 		if !IsFinalTx(tx, height, mtp) {
