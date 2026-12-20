@@ -4,7 +4,12 @@ All notable changes to Veinium (vein-core). Versions follow [Semantic Versioning
 builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were reconstructed from the git history
 (those builds were not tagged).
 
-## [Unreleased]
+## [1.0.0-testnet10] - 2026-12-20
+
+Security release. **Every public testnet node must upgrade before block 5000**: three new consensus rules start at
+that height (no merged-mining magic in a Veinium coinbase, FiroPoW parents at Firo's terminal epoch, non-coinbase
+transactions of at most 100,000 bytes). A node left on an older release can split from the network there. All the
+other fixes apply as soon as the node is upgraded.
 
 ### Security
 - **p2p: the connection manager could be made to dial thousands of addresses chosen by a peer** (reported by
