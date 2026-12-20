@@ -142,6 +142,10 @@ func newAsset(p string, b []byte) *asset {
 		ct = "font/woff2"
 	case ".svg":
 		ct = "image/svg+xml"
+	case ".txt":
+		ct = "text/plain; charset=utf-8"
+	case ".xml":
+		ct = "application/xml; charset=utf-8"
 	}
 	if ct == "" {
 		ct = "application/octet-stream"

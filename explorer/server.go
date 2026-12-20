@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"io"
 	"io/fs"
 	"log"
 	"math"
@@ -113,6 +114,21 @@ func NewServer(cfg Config) (*Server, error) {
 	m.HandleFunc("GET /api-docs", s.page(s.handleAPIDocs))
 	m.HandleFunc("GET /qr/{addr}", s.page(s.handleQR))
 	m.Handle("GET /static/", http.StripPrefix("/static/", s.staticHandler()))
+	m.HandleFunc("GET /robots.txt", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+		fmt.Fprintf(w, "User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /search\nDisallow: /qr/\nSitemap: %s/sitemap.xml\n", publicBase(r))
+	})
+	m.HandleFunc("GET /sitemap.xml", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+		b := publicBase(r)
+		io.WriteString(w, `<?xml version="1.0" encoding="UTF-8"?>`+"\n"+`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`)
+		for _, p := range []string{"/", "/parents", "/network", "/api-docs"} {
+			fmt.Fprintf(w, "<url><loc>%s%s</loc></url>", b, p)
+		}
+		io.WriteString(w, "</urlset>\n")
+	})
 	m.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Write([]byte("ok\n"))
@@ -361,16 +377,62 @@ type pageData struct {
 	DeepAlerts int
 	Synced     bool
 	Data       any
+	// SEO: public base URL (https://<host>, from the proxy's Host header), canonical URL of the page and
+	// meta description.
+	Base      string
+	Canonical string
+	Desc      string
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, name, title string, data any) {
 	s.renderCode(w, r, http.StatusOK, name, title, data)
 }
 
+// publicBase is https://<host> of the request (the explorer runs behind a TLS proxy that sets Host); only
+// plain host names are accepted, anything else falls back to the relative root.
+func publicBase(r *http.Request) string {
+	h := strings.ToLower(r.Host)
+	if h == "" || len(h) > 100 || strings.ContainsAny(h, "/\\ \"'<>@") {
+		return ""
+	}
+	if strings.HasPrefix(h, "127.") || strings.HasPrefix(h, "localhost") || strings.HasPrefix(h, "100.") || strings.HasPrefix(h, "[") {
+		return "http://" + h
+	}
+	return "https://" + h
+}
+
+// pageDesc is the meta description of a page.
+func pageDesc(name, chain string) string {
+	net := "Veinium (VNM)"
+	if chain != "" && chain != "mainnet" && chain != "main" {
+		net = "the Veinium (VNM) public testnet"
+	}
+	switch name {
+	case "home":
+		return "Block explorer for " + net + ": latest blocks, transactions, addresses, the five proof-of-work algorithms and their merged-mining parent chains."
+	case "parents":
+		return "Parent chains that merge-mine " + net + ": every AuxPoW parent block recorded by the chain."
+	case "network":
+		return "Network status of " + net + ": node version, peers, hashrate and difficulty per algorithm."
+	case "api":
+		return "Public JSON API of the " + net + " explorer: blocks, transactions, addresses, supply."
+	}
+	return "Veinium (VNM) block explorer: blocks, transactions, addresses and merged-mining parents."
+}
+
 func (s *Server) renderCode(w http.ResponseWriter, r *http.Request, code int, name, title string, data any) {
 	t := s.pages[name]
 	l := s.live.Get(r.Context())
 	pd := pageData{Title: title, Chain: l.Chain, Nav: name, Tip: s.cfg.Index.Height(), DeepAlerts: l.DeepAlerts(), Data: data}
+	pd.Base = publicBase(r)
+	pd.Canonical = pd.Base + r.URL.EscapedPath()
+	pd.Desc = pageDesc(name, l.Chain)
+	if name == "home" { // the layout adds " · Veinium Explorer" to every other title
+		pd.Title = "Veinium (VNM) explorer: blocks, transactions, merged mining"
+		if l.Chain != "" && l.Chain != "mainnet" && l.Chain != "main" {
+			pd.Title = "Veinium public testnet explorer: blocks, transactions, merged mining"
+		}
+	}
 	if s.cfg.Syncer != nil {
 		pd.Synced = s.cfg.Syncer.Status().Synced
 	}

@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /config.json
+Sitemap: https://wallet.veinium.org/sitemap.xml
