@@ -4,6 +4,26 @@ All notable changes to Veinium (vein-core). Versions follow [Semantic Versioning
 builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were reconstructed from the git history
 (those builds were not tagged).
 
+## [1.0.0-testnet11] - 2026-12-20
+
+Security release. **Every public testnet node must upgrade before block 5000**, including nodes already on
+1.0.0-testnet10: the RandomX change below starts at that height, with the three testnet10 rules. A node left on an
+older release can split from the network there.
+
+### Security
+- **consensus: one block could shut real Monero miners out of RandomX merged mining** (internal review,
+  2026-12-20). A RandomX parent names its seed key, and a node cannot check that key against Monero. The rule
+  allowed one key per Monero seed epoch, fixed by the first block that used the epoch. About a day before each
+  Monero seed block existed, a block with a synthetic parent could claim the next epoch with a made-up key; the
+  real Monero parents of that epoch (about 68 hours) were then refused, and one block per epoch repeated it for
+  ever. The first RandomX block of the chain could also claim epoch 0, which left real parents 1,869 one-epoch
+  steps away. Now the seed key and its epoch are free: a RandomX parent only has to carry a timestamp within two
+  hours of the Veinium block time, as before. Junk keys are bounded by the node policy that already exists (a
+  cache is built at once only for a block extending the best chain, a failed proof of work after a build is a
+  24-hour ban, one unknown key per peer per hour, a token bucket for side branches). New rule from block 5000 on
+  the public testnet and from the first block on mainnet (`RandomXFreeKeyHeight`). No RandomX block exists on the
+  public testnet yet, so no block is affected.
+
 ## [1.0.0-testnet10] - 2026-12-20
 
 Security release. **Every public testnet node must upgrade before block 5000**: three new consensus rules start at

@@ -183,19 +183,30 @@ func moneroSeedInfo(aux *types.AuxPow) (seed types.Hash, epoch uint64, ts uint64
 	return seed, randomx.SeedHeight(tx.Height), hdr.Timestamp, nil
 }
 
-// checkRandomXContext is the seed-key DoS rule (pow/randomx/DESIGN.md rule A, consensus, cheap, before any
-// RandomX work). With (E1, K1) the last recorded randomx parent on prev's branch and (E0, K0) the last one with an
+// checkRandomXContext is the contextual randomx rule (cheap, before any RandomX work).
+//
+// From p.RandomXFreeKeyHeight (p == nil: current rules) it is only the parent time window: the parent timestamp
+// must be within 2 h of the Veinium header time; the seed key and its epoch are free. A node cannot check a key
+// against Monero, so any rule that lets a block "reserve" a key lets a made-up key lock real parents out; the
+// cost of junk keys (one 256 MiB cache build each) is bounded by node policy instead (node/chain
+// randomx_policy.go, node/p2p admitRandomXKey), and a block with a new key and a valid proof of work costs its
+// miner a full block of work.
+//
+// Below that height, the retired seed-key rule (pow/randomx/DESIGN.md rule A). With (E1, K1) the last recorded randomx parent on prev's branch and (E0, K0) the last one with an
 // older epoch, a new randomx aux header with epoch E = SeedHeight(parent height) and key K is valid only if:
 // E == E1 && K == K1 (same epoch), or E == E1-2048 == E0 && K == K0 (stale template right after a switch), or
 // E == E1+2048 (one epoch forward: the first header on the branch fixes the new key). The first randomx block of
 // a branch is free. The parent timestamp must be within 2 h of the Veinium header time.
-func checkRandomXContext(h *types.Header, aux *types.AuxPow, prev *BlockIndex) error {
+func checkRandomXContext(h *types.Header, aux *types.AuxPow, prev *BlockIndex, p *Params) error {
 	seed, e, ts, err := moneroSeedInfo(aux)
 	if err != nil {
 		return err
 	}
 	if d := int64(ts) - int64(h.Time); d > maxMoneroParentDrift || d < -maxMoneroParentDrift {
 		return fmt.Errorf("%w: parent %d, block %d", ErrAuxParentTime, ts, h.Time)
+	}
+	if p == nil || prev.Height+1 >= p.RandomXFreeKeyHeight {
+		return nil
 	}
 	if tx := moneroMaxHeight(int64(h.Time)); e > uint64(tx) {
 		return fmt.Errorf("%w: epoch %d ahead of real time (max parent height %d)", ErrAuxRandomXEpoch, e, tx)

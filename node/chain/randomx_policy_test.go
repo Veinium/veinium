@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"vein/consensus"
 	"vein/core/types"
 	"vein/node/chain"
 	"vein/node/internal/testutil"
@@ -108,11 +109,23 @@ func TestRandomXSeedCachePolicy(t *testing.T) {
 		t.Fatalf("bad pow stats: %+v", st)
 	}
 
-	// Seed-epoch rule A: another key in K1's epoch on the main chain is refused before any RandomX work.
+	// The seed key is free in consensus (Params.RandomXFreeKeyHeight): another key in K1's epoch on the main chain
+	// is a valid block. It extends the best chain, so its cache is built at once and the block connects.
 	clk.Advance(60)
-	wrong := testutil.RandomXBlock(t, p, c.Tip(), testutil.RandomXSpec{Seed: seedKey("K7"), MoneroHeight: h0})
-	err = c.ProcessBlock(wrong)
-	if chain.BanScore(err) != 100 || !strings.Contains(err.Error(), "seed key") || fake.CacheBuilds() != 5 {
-		t.Fatalf("rule A: %v (builds %d)", err, fake.CacheBuilds())
+	other := testutil.RandomXBlock(t, p, c.Tip(), testutil.RandomXSpec{Seed: seedKey("K7"), MoneroHeight: h0})
+	if err = c.ProcessBlock(other); err != nil {
+		t.Fatalf("another key in the same epoch: %v", err)
+	}
+	if st = c.RandomXStats(); c.Tip().Hash != other.Hash() || fake.CacheBuilds() != 6 || st.BestChainBuilds != 3 {
+		t.Fatalf("another key in the same epoch: builds %d, %+v", fake.CacheBuilds(), st)
+	}
+
+	// A parent outside the 2 h time window is refused by the cheap contextual rule: full ban, no RandomX work.
+	clk.Advance(60)
+	late := testutil.RandomXBlock(t, p, c.Tip(), testutil.RandomXSpec{Seed: seedKey("K8"), MoneroHeight: h0})
+	late.AuxPow = consensus.BuildMoneroAuxPow(late.Hash(), seedKey("K8"), h0, uint64(late.Header.Time)+3*3600, 0, "XMR")
+	err = c.ProcessBlock(late)
+	if chain.BanScore(err) != 100 || !errors.Is(err, consensus.ErrAuxParentTime) || fake.CacheBuilds() != 6 {
+		t.Fatalf("parent time window: %v (ban %d, builds %d)", err, chain.BanScore(err), fake.CacheBuilds())
 	}
 }

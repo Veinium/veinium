@@ -322,8 +322,10 @@ func TestSyntheticMoneroParent(t *testing.T) {
 }
 
 // Seed-key epoch rule (cheap, before any RandomX work).
+// The retired one-key-per-epoch rule, still consensus below Params.RandomXFreeKeyHeight (public testnet history).
 func TestRandomXSeedEpochRule(t *testing.T) {
 	p := paramsWith(0x207fffff, firstN(8)...)
+	p.RandomXFreeKeyHeight = 1 << 40
 	const E = randomx.SeedHashEpochBlocks
 	base := uint64(3000000) // SeedHeight 2998272
 	e1 := randomx.SeedHeight(base)
@@ -336,7 +338,7 @@ func TestRandomXSeedEpochRule(t *testing.T) {
 	hdr := types.Header{Version: types.VersionAuxPow, Time: tip.Header.Time + 60}
 	hdr.SetAlgo(types.AlgoRandomX)
 	try := func(height uint64, key types.Hash, ts uint64) error {
-		return CheckAuxContextual(&hdr, BuildMoneroAuxPow(h32("v"), key, height, ts, 0, "XMR"), tip, nil)
+		return CheckAuxContextual(&hdr, BuildMoneroAuxPow(h32("v"), key, height, ts, 0, "XMR"), tip, p)
 	}
 	now := uint64(hdr.Time)
 	for _, c := range []struct {
@@ -368,8 +370,95 @@ func TestRandomXSeedEpochRule(t *testing.T) {
 	}
 	// The first randomx block of a branch may use any epoch.
 	g := synthChain(p, algoSpecs(0, 1))
-	if err := CheckAuxContextual(&hdr, BuildMoneroAuxPow(h32("v"), h32("k"), 3500000, now, 0, "XMR"), g[2], nil); err != nil {
+	if err := CheckAuxContextual(&hdr, BuildMoneroAuxPow(h32("v"), h32("k"), 3500000, now, 0, "XMR"), g[2], p); err != nil {
 		t.Fatalf("first randomx block: %v", err)
+	}
+}
+
+// From Params.RandomXFreeKeyHeight the seed key and its epoch are free and only the parent time window is
+// consensus. The two cases below are how the retired rule could be turned against real Monero parents
+// (2026-12-20 review): each is shown to work under the old rule and to be harmless under the current one.
+func TestRandomXFreeSeedKey(t *testing.T) {
+	const E = randomx.SeedHashEpochBlocks
+	old := paramsWith(0x207fffff, firstN(8)...)
+	old.RandomXFreeKeyHeight = 1 << 40
+	cur := paramsWith(0x207fffff, firstN(8)...)
+	if cur.RandomXFreeKeyHeight != 0 || MainNetParams().RandomXFreeKeyHeight != 0 {
+		t.Fatal("mainnet and regtest: free keys from genesis")
+	}
+	if TestNetParams().RandomXFreeKeyHeight != TestNetCoinbaseNoAuxMagicHeight {
+		t.Fatal("public testnet: free keys at the testnet10/11 upgrade height")
+	}
+	hdrAt := func(time int64) *types.Header {
+		h := types.Header{Version: types.VersionAuxPow, Time: uint32(time)}
+		h.SetAlgo(types.AlgoRandomX)
+		return &h
+	}
+	timeOf := func(moneroHeight uint64) int64 {
+		return moneroAnchorTime + (int64(moneroHeight)-moneroAnchorHeight)*120
+	}
+	real := uint64(moneroAnchorHeight + 30*720) // Monero a month after the anchor
+	e1 := randomx.SeedHeight(real)
+
+	// A. Launch: the first randomx block claims epoch 0 with a synthetic parent. Old rule: real Monero parents
+	// are then refused (1,869 one-epoch steps away). Current rule: accepted.
+	ch := synthChain(old, algoSpecs(0, types.AlgoRandomX, 1))
+	ch[2].HasAuxPow, ch[2].ParentHeight, ch[2].ParentSeed = true, 100, h32("squatter")
+	tip := ch[len(ch)-1]
+	h := hdrAt(timeOf(real))
+	parent := BuildMoneroAuxPow(h32("v"), h32("real-key-e1"), real, uint64(h.Time), 0, "XMR")
+	if err := CheckAuxContextual(h, parent, tip, old); !errors.Is(err, ErrAuxRandomXEpoch) {
+		t.Fatalf("A, old rule: %v", err)
+	}
+	for _, p := range []*Params{cur, nil} {
+		if err := CheckAuxContextual(h, parent, tip, p); err != nil {
+			t.Fatalf("A, current rule: %v", err)
+		}
+	}
+
+	// B. Key squatting: Monero is 600 blocks before its next seed block S, so nobody can know the key of epoch S.
+	// A block claiming epoch S with a made-up key was accepted, and it fixed that key: a day later the real
+	// Monero parents of epoch S were refused for the whole epoch. Current rule: both keys are accepted.
+	S := e1 + E
+	ch = synthChain(old, algoSpecs(0, types.AlgoRandomX, 1, types.AlgoRandomX, 2, types.AlgoRandomX, 3))
+	ch[2].HasAuxPow, ch[2].ParentHeight, ch[2].ParentSeed = true, int64(e1-E+70), h32("real-key-prev")
+	ch[4].HasAuxPow, ch[4].ParentHeight, ch[4].ParentSeed = true, int64(S-605), h32("real-key-e1")
+	squat := hdrAt(timeOf(S - 600))
+	if err := CheckAuxContextual(squat, BuildMoneroAuxPow(h32("v"), h32("squatter"), S+65, uint64(squat.Time), 0, "XMR"), ch[5], old); err != nil {
+		t.Fatalf("B, old rule accepted the squatting block before: %v", err)
+	}
+	ch[6].HasAuxPow, ch[6].ParentHeight, ch[6].ParentSeed = true, int64(S+65), h32("squatter")
+	tip = ch[len(ch)-1]
+	later := hdrAt(timeOf(S + 65 + 100))
+	honest := BuildMoneroAuxPow(h32("v"), h32("real-key-S"), S+65+100, uint64(later.Time), 0, "XMR")
+	if err := CheckAuxContextual(later, honest, tip, old); !errors.Is(err, ErrAuxRandomXEpoch) {
+		t.Fatalf("B, old rule: %v", err)
+	}
+	if err := CheckAuxContextual(later, honest, tip, cur); err != nil {
+		t.Fatalf("B, current rule: %v", err)
+	}
+	// the previous epoch's real key keeps working too, and so does any epoch (the lane cannot be pinned)
+	for _, ph := range []uint64{S - 10, e1 - 5*E, S + 7*E, 40000000} {
+		if err := CheckAuxContextual(later, BuildMoneroAuxPow(h32("v"), h32("any"), ph, uint64(later.Time), 0, "XMR"), tip, cur); err != nil {
+			t.Fatalf("current rule, parent height %d: %v", ph, err)
+		}
+	}
+
+	// The parent time window is still consensus, and the activation height is the block's own height.
+	for _, d := range []int64{3 * 3600, -3 * 3600} {
+		far := BuildMoneroAuxPow(h32("v"), h32("real-key-S"), S+65+100, uint64(int64(later.Time)+d), 0, "XMR")
+		if err := CheckAuxContextual(later, far, tip, cur); !errors.Is(err, ErrAuxParentTime) {
+			t.Fatalf("time window %d: %v", d, err)
+		}
+	}
+	gated := paramsWith(0x207fffff, firstN(8)...)
+	gated.RandomXFreeKeyHeight = tip.Height + 2
+	if err := CheckAuxContextual(later, honest, tip, gated); !errors.Is(err, ErrAuxRandomXEpoch) {
+		t.Fatalf("one block before the activation height: %v", err)
+	}
+	gated.RandomXFreeKeyHeight = tip.Height + 1
+	if err := CheckAuxContextual(later, honest, tip, gated); err != nil {
+		t.Fatalf("at the activation height: %v", err)
 	}
 }
 
@@ -428,19 +517,29 @@ func TestRandomXMergedMinedBlocksEndToEnd(t *testing.T) {
 		}
 		prev = idx
 	}
-	// Same epoch with another seed key is refused before any RandomX work (the node accepts headers first:
+	// A parent outside the time window is refused before any RandomX work (the node accepts headers first:
 	// node/chain runs AcceptHeader before CheckBlockSanity).
 	b := m.nextBlock(prev, types.AlgoSHA256D, false)
 	b.Header.SetAlgo(types.AlgoRandomX)
 	b.Header.Version |= types.VersionAuxPow
 	b.Header.Bits = NextBits(prev, types.AlgoRandomX, m.p)
 	b.Header.Nonce = 0
-	b.AuxPow = BuildMoneroAuxPow(b.Header.Hash(), h32("other-key"), 3000002, uint64(b.Header.Time), 0, "XMR")
+	b.AuxPow = BuildMoneroAuxPow(b.Header.Hash(), h32("other-key"), 3000002, uint64(b.Header.Time)+3*3600, 0, "XMR")
 	builds := randomx.CacheBuilds()
-	if _, err := m.c.AcceptHeader(b.Header, b.AuxPow, farFuture); !errors.Is(err, ErrAuxRandomXEpoch) {
-		t.Fatalf("other key: %v", err)
+	if _, err := m.c.AcceptHeader(b.Header, b.AuxPow, farFuture); !errors.Is(err, ErrAuxParentTime) {
+		t.Fatalf("parent 3 h ahead: %v", err)
 	}
 	if randomx.CacheBuilds() != builds {
-		t.Fatal("cache built for a rejected seed key")
+		t.Fatal("cache built for a header refused by a cheap rule")
+	}
+	// Another seed key in the same epoch is a valid block (the key is free): mined and connected like the others.
+	other := h32("regtest-seed-2")
+	b.AuxPow = mineMoneroAux(t, &b.Header, m.p, other, 3000002)
+	idx, _, _, err := m.add(b)
+	if err != nil {
+		t.Fatalf("randomx block with another key in the same epoch: %v", err)
+	}
+	if idx.ParentSeed != other {
+		t.Fatalf("parent record %x", idx.ParentSeed)
 	}
 }

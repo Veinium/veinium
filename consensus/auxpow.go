@@ -406,13 +406,14 @@ func KawPowParentEpoch(aux *types.AuxPow) int {
 // run BEFORE the PoW check (Chain.AcceptHeader does) so an out-of-window epoch never forces a light-cache build.
 // p == nil means "current rules" (multi-parent).
 //
-// randomx: the seed-key epoch rule and the parent time window (checkRandomXContext), also before any RandomX work.
+// randomx: the parent time window and, below p.RandomXFreeKeyHeight, the old seed-key epoch rule
+// (checkRandomXContext), also before any RandomX work.
 func CheckAuxContextual(h *types.Header, aux *types.AuxPow, prev *BlockIndex, p *Params) error {
 	if !h.IsAuxPow() || aux == nil || prev == nil {
 		return nil
 	}
 	if h.Algo() == types.AlgoRandomX {
-		return checkRandomXContext(h, aux, prev)
+		return checkRandomXContext(h, aux, prev, p)
 	}
 	if h.Algo() == types.AlgoOdocrypt {
 		return checkOdocryptContext(h, aux)

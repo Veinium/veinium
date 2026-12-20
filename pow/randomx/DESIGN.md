@@ -63,6 +63,13 @@ checkpoints skip deep RandomX checks.
 
 ## DoS: bounding seed keys (recommendation)
 
+> **Status, 2026-12-20: rule A below is retired** (consensus only below `RandomXFreeKeyHeight` on the public
+> testnet; never on mainnet). Its "one epoch forward, the first header fixes the key" step let a block with a
+> synthetic parent claim the next Monero epoch before its seed block existed, with a made-up key: the real Monero
+> parents of that epoch were then refused, and one block per epoch repeated it. The bootstrap anchor (A.4) was
+> never implemented, so the first randomx block could also pin the lane to any low epoch. Consensus now keeps
+> only the ±2 h parent time window; rule B (node policy) is what bounds cache builds.
+
 The problem: the RandomX key comes with the parent (for Monero, it is the id of the block at
 `SeedHeight(parent height)`). A Veinium node cannot check that the key is a real Monero block id, because it
 does not follow Monero. Every new key costs a 256 MiB cache build (≈0.5 s of CPU). The PoW cannot be checked

@@ -104,6 +104,12 @@ type Params struct {
 	// merged-mining magic (ErrCoinbaseAuxMagic). 0 = from genesis (mainnet, regtest).
 	CoinbaseNoAuxMagicHeight int64
 
+	// RandomXFreeKeyHeight is the first height at which a randomx parent may carry any seed key and epoch: only the
+	// parent time window stays in consensus (checkRandomXContext). Below it the one-key-per-epoch rule applies.
+	// 0 = from genesis (mainnet, regtest). The lock let one block claim the next Monero epoch with a made-up key
+	// and shut real Monero parents out for that epoch (2026-12-20 review).
+	RandomXFreeKeyHeight int64
+
 	// DevFundScript is the scriptPubKey every coinbase must pay the development fund to (SPEC §6.1); nil only while
 	// the mainnet address is the placeholder. DevFundHeight is the first height the rule applies to (<= 0: never).
 	DevFundScript []byte
@@ -292,6 +298,7 @@ func TestNetParams() *Params {
 	p.CoinbaseNoAuxMagicHeight = TestNetCoinbaseNoAuxMagicHeight
 	p.FiroPowMinParentFrom = TestNetCoinbaseNoAuxMagicHeight // same upgrade deadline
 	p.MaxTxSizeHeight = TestNetCoinbaseNoAuxMagicHeight
+	p.RandomXFreeKeyHeight = TestNetCoinbaseNoAuxMagicHeight
 	p.Genesis = genesisFor(p, &testGenesis)
 	p.GenesisHash = p.Genesis.Hash()
 	return p

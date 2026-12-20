@@ -11,9 +11,9 @@ import (
 // RandomX node DoS policy (pow/randomx/DESIGN.md "rule B"; node policy, not consensus).
 //
 // A RandomX parent cannot be verified before its seed key's 256 MiB light cache exists (~0.5 s of CPU to build),
-// and a Veinium node cannot tell a real Monero seed key from a junk one. Consensus rule A (seed epochs,
-// consensus.CheckAuxContextual) bounds the keys a branch may use; this policy bounds how often a peer can make the
-// node build a cache:
+// and a Veinium node cannot tell a real Monero seed key from a junk one. Consensus leaves the key free (from
+// Params.RandomXFreeKeyHeight; the retired rule A let a made-up key lock real Monero parents out), so this policy is
+// what bounds how often a peer can make the node build a cache:
 //
 //  1. Seed cache resident: verify at once.
 //  2. Unknown key on a block that extends the best chain (active tip or best header): build without restriction

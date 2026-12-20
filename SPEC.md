@@ -149,7 +149,11 @@ A compact proof (pow/randomx/DESIGN.md) mapped onto the AuxPow fields:
 - PoW (last): RandomX(seedKey, hashing blob = header || tree root || varint(txCount)), read little-endian,
   <= Veinium target.
 - Registry: parent hash = Monero block id (Keccak of the hashing blob), prev = prev_id, height = txin_gen height.
-- Seed-key rule (contextual, cheap, BEFORE any RandomX work; the seed key cannot be checked against Monero):
+- Contextual rule (cheap, BEFORE any RandomX work): the Monero timestamp must be within 2 h of the Veinium
+  header time. From `RandomXFreeKeyHeight` (mainnet: genesis; public testnet: 5000) that is the whole rule: the
+  seed key and its epoch are free, because a key cannot be checked against Monero and any rule that lets a block
+  reserve a key lets a made-up key lock real parents out. Junk keys are bounded by node policy (below).
+- Retired seed-key rule, consensus only below `RandomXFreeKeyHeight` on the public testnet:
   with (E1, K1) the epoch (SeedHeight of the parent height: epochs of 2048, lag 64) and key of the last recorded
   randomx block on the branch and (E0, K0) the last one with an older epoch, a randomx block must have
   E == E1 and key K1, or E == E1-2048 == E0 and key K0 (stale template right after a switch), or E == E1+2048
