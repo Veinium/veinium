@@ -269,6 +269,20 @@ bin/vein-mergesim -rpc http://127.0.0.1:27741 -rpcuser u -rpcpass p -algos sha25
 | `scripts/` | testnet local à 3 nœuds, compilation reproductible des versions, image Docker (PowerShell et bash) |
 | `docs/` | guides (nœud, minage) et références RPC / ligne de commande générées |
 
+## Communauté et liens officiels
+
+| Canal | Lien |
+|---|---|
+| Annonces (Telegram) | https://t.me/veinium_vnm |
+| Discussion (Telegram) | https://t.me/veinium_chat |
+| X | https://x.com/veinium_vnm |
+| Site | https://veinium.org |
+| Liens officiels (à vérifier avant de faire confiance à un compte) | https://veinium.org/official-links/ |
+| Contact | contact@veinium.org |
+
+L'équipe n'envoie jamais le premier message privé, ne demande jamais de fonds ni de « frais de validation », et ne
+demande jamais une phrase de récupération ou des clés privées. VNM est sa propre blockchain, pas un jeton sur une autre chaîne.
+
 ## Licence
 
 MIT. Voir [LICENSE](LICENSE).

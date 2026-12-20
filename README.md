@@ -22,6 +22,8 @@ miner, 3 % to a protocol development fund written in the consensus rules and vis
 French version: [README.fr.md](README.fr.md). Design and economics: [WHITEPAPER.md](WHITEPAPER.md).
 Exact consensus rules: [SPEC.md](SPEC.md).
 
+Community: [Telegram news](https://t.me/veinium_vnm) · [Telegram chat](https://t.me/veinium_chat) · [X @veinium_vnm](https://x.com/veinium_vnm) · [website](https://veinium.org) ([official links](https://veinium.org/official-links/)).
+
 Guides: [running a node](docs/running-a-node.md) (Windows, Linux, macOS, Docker) · [mining](docs/mining.md) ·
 [RPC reference](docs/rpc.md) · [command-line reference](docs/cli.md) · [changelog](CHANGELOG.md) ·
 [contributing](CONTRIBUTING.md).
@@ -287,6 +289,20 @@ bin/vein-mergesim -rpc http://127.0.0.1:27741 -rpcuser u -rpcpass p -algos sha25
 | `tools/` | merged-mining simulator, load tester, local cluster helpers, integration tests |
 | `scripts/` | local 3-node testnet, reproducible release builds, Docker entry point (PowerShell and bash) |
 | `docs/` | guides (node, mining) and the generated RPC / command-line references |
+
+## Community and official links
+
+| Channel | Link |
+|---|---|
+| Announcements (Telegram) | https://t.me/veinium_vnm |
+| Chat (Telegram) | https://t.me/veinium_chat |
+| X | https://x.com/veinium_vnm |
+| Website | https://veinium.org |
+| Official links (check here before trusting any account) | https://veinium.org/official-links/ |
+| Contact | contact@veinium.org |
+
+The team never sends the first direct message, never asks for funds or a "validation fee", and never asks for a
+recovery phrase or private keys. VNM is its own blockchain, not a token on another chain.
 
 ## License
 
