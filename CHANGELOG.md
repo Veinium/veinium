@@ -64,6 +64,8 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
   fast desktop CPU (measured), at every block that contains one. A non-coinbase transaction larger than 100,000
   bytes now makes its block invalid (public testnet: from height 5000; mainnet: from genesis). 100,000 bytes has
   been the relay limit since the first release, so no wallet builds a larger one.
+- p2p: the inbound limit per source (4) counts an IPv6 /64 as one source, like one IPv4 address; one IPv6 host
+  could otherwise take every inbound slot of a node.
 - mining: the random bytes of the node's own coinbase never contain the merged-mining magic.
 - p2p: a node no longer advertises the address of a peer it would not accept itself (non-routable, system port).
 

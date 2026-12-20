@@ -1,6 +1,7 @@
 package p2p
 
 import (
+	"fmt"
 	"net"
 	"testing"
 )
@@ -55,5 +56,24 @@ func TestDuplicateLinksOfOneHostAreStillMerged(t *testing.T) {
 	s.nonce = 1
 	if drop := s.duplicateToDrop(in, 5); drop != in {
 		t.Fatal("our nonce is lower: our outbound link stays, the inbound one is closed")
+	}
+}
+
+// One IPv6 /64 is one source for the inbound limit, exactly like one IPv4 address.
+func TestInboundLimitCountsIPv6Slash64(t *testing.T) {
+	s := newLimitServer(t, Config{})
+	for i := 0; i < MaxInboundPerIP; i++ {
+		fakePeer(s, uint64(10+i), fmt.Sprintf("[2a01:e0a:1:2::%x]:5000", i+1), "", true, uint64(100+i))
+	}
+	s.mu.Lock()
+	sameNet := s.inboundSlotLocked("2a01:e0a:1:2:ffff::9")
+	otherNet := s.inboundSlotLocked("2a01:e0a:1:3::1")
+	v4 := s.inboundSlotLocked("45.33.1.1")
+	s.mu.Unlock()
+	if sameNet {
+		t.Fatalf("a fifth address of the same /64 got an inbound slot (limit %d)", MaxInboundPerIP)
+	}
+	if !otherNet || !v4 {
+		t.Fatal("another /64 or an IPv4 address was refused")
 	}
 }

@@ -221,7 +221,7 @@ func (s *Server) acceptLoop() {
 	}
 }
 
-// MaxInboundPerIP bounds the inbound connections from one IP address (loopback excepted: local tools and test
+// MaxInboundPerIP bounds the inbound connections from one IPv4 address or one IPv6 /64 (loopback excepted: local tools and test
 // clusters connect many times from 127.0.0.1).
 const MaxInboundPerIP = 4
 
@@ -233,12 +233,13 @@ func (s *Server) inboundSlotLocked(ip string) bool {
 		return false
 	}
 	nIn, nIP := 0, 0
+	src := inboundSource(ip)
 	for _, x := range s.peers {
 		if !x.inbound {
 			continue
 		}
 		nIn++
-		if hostOf(x.addr) == ip {
+		if inboundSource(hostOf(x.addr)) == src {
 			nIP++
 		}
 	}
@@ -246,6 +247,19 @@ func (s *Server) inboundSlotLocked(ip string) bool {
 		return false
 	}
 	return isLoopback(ip) || nIP < MaxInboundPerIP
+}
+
+// inboundSource is what MaxInboundPerIP counts: an IPv4 address, or the /64 of an IPv6 address (one subscriber
+// holds a whole /64, so counting single IPv6 addresses let one host take every inbound slot).
+func inboundSource(host string) string {
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return host
+	}
+	if v4 := ip.To4(); v4 != nil {
+		return v4.String()
+	}
+	return ip.Mask(net.CIDRMask(64, 128)).String() + "/64"
 }
 
 func hostOf(addr string) string {
