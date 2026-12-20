@@ -218,12 +218,16 @@ func errCode(err error) (int, string) {
 
 // ---- middleware
 
+// clientIP is the key of the per-client limits. Behind a trusted reverse proxy it is the RIGHT-MOST address of
+// X-Forwarded-For, the one the proxy itself appended: everything to its left is sent by the client and can be
+// forged (taking the first entry let anyone escape every rate limit with a made-up header, 2026-12-20 review).
+// IPv6 clients are keyed by their /64, the block one subscriber controls.
 func (s *Server) clientIP(r *http.Request) string {
 	if s.cfg.TrustProxy {
-		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-			first, _, _ := strings.Cut(xff, ",")
-			if ip := net.ParseIP(strings.TrimSpace(first)); ip != nil {
-				return ip.String()
+		all := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+		for i := len(all) - 1; i >= 0; i-- {
+			if ip := net.ParseIP(strings.TrimSpace(all[i])); ip != nil {
+				return limitKey(ip)
 			}
 		}
 	}
@@ -231,7 +235,17 @@ func (s *Server) clientIP(r *http.Request) string {
 	if err != nil {
 		return r.RemoteAddr
 	}
+	if ip := net.ParseIP(host); ip != nil {
+		return limitKey(ip)
+	}
 	return host
+}
+
+func limitKey(ip net.IP) string {
+	if v4 := ip.To4(); v4 != nil {
+		return v4.String()
+	}
+	return ip.Mask(net.CIDRMask(64, 128)).String() + "/64"
 }
 
 func (s *Server) page(fn func(http.ResponseWriter, *http.Request) error) http.HandlerFunc {

@@ -54,6 +54,11 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
   stored. Forking from an old block, where the difficulty was low, let anyone make nodes store 2 MB blocks without
   limit. Such headers are now refused before any proof-of-work check and nothing is stored (no ban: a node
   returning from a stale fork sends them in good faith).
+- **explorer: the per-client rate limits could be escaped** (internal review). Behind a reverse proxy the explorer
+  took the first address of `X-Forwarded-For`, which the client itself sends. A made-up header gave every request
+  a fresh allowance (measured on the public testnet explorer: 109 of 150 parallel requests limited without the
+  header, 0 of 150 with it). The explorer now uses the address appended by the proxy, and counts an IPv6 /64 as
+  one client.
 - mining: the random bytes of the node's own coinbase never contain the merged-mining magic.
 - p2p: a node no longer advertises the address of a peer it would not accept itself (non-routable, system port).
 
