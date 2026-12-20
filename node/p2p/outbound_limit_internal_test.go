@@ -72,6 +72,8 @@ func TestDialPassBoundedByOutboundDeficit(t *testing.T) {
 			t.Fatalf("pass %d dialed %d addresses, limit %d", i, d, MaxOutbound)
 		}
 	}
+	time.Sleep(20 * time.Millisecond) // well past 3 x DialInterval, whatever the clock resolution
+	s.dialPass()
 	s.mu.Lock()
 	nLast := len(s.lastDial)
 	s.mu.Unlock()

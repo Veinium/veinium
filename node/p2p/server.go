@@ -45,7 +45,9 @@ const (
 	// maxOutboundPerGroup: at most this many address-book outbound peers per network group (IPv4 /16, IPv6 /32),
 	// and one per host, so one network cannot take all the outbound slots (eclipse resistance).
 	maxOutboundPerGroup = 2
-	maxHeaderHeights    = 200000
+	// maxPeerHeaderHeights: heights of the last headers each peer sent that are not in the chain yet (a ring per
+	// peer). Only the most recent ones matter: the next headers message continues from them.
+	maxPeerHeaderHeights = 2 * MaxHeadersMsg
 	// maxQueuedSendBytes: getdata is answered only while less than this is waiting to be written to the peer.
 	maxQueuedSendBytes = 8 << 20
 	// maxQueuedBlocks bounds the per-peer download queue fed by headers (headers at the floor difficulty are
@@ -98,7 +100,6 @@ type Server struct {
 	addrDirty bool
 	lastSeed  time.Time
 	requested map[types.Hash]uint64 // block hash -> peer id it was requested from
-	hdrHeight map[types.Hash]int64  // heights of headers seen from peers
 	offsets   map[uint64]int64      // peer time offsets (seconds)
 	lastDial  map[string]time.Time
 	noDial    map[string]time.Time // self / duplicate addresses not to dial again (until expiry)
@@ -130,7 +131,7 @@ func New(cfg Config, c *chain.Chain, mp *mempool.Mempool) *Server {
 	rand.Read(nb[:])
 	s := &Server{cfg: cfg, p: cfg.Params, chain: c, mp: mp, log: cfg.Log, nonce: binary.LittleEndian.Uint64(nb[:]),
 		peers: map[uint64]*Peer{}, outbound: map[string]*Peer{}, bans: map[string]time.Time{}, addrs: map[string]*addrInfo{},
-		requested: map[types.Hash]uint64{}, hdrHeight: map[types.Hash]int64{}, offsets: map[uint64]int64{},
+		requested: map[types.Hash]uint64{}, offsets: map[uint64]int64{},
 		lastDial: map[string]time.Time{}, noDial: map[string]time.Time{}, quit: make(chan struct{}), lookupHost: net.LookupHost,
 		dial: func(addr string) (net.Conn, error) { return net.DialTimeout("tcp", addr, dialTimeout) }}
 	s.loadAddrs()
@@ -726,23 +727,53 @@ func (s *Server) AnnounceBlock(h types.Hash) {
 
 // ---- header bookkeeping
 
-func (s *Server) headerHeight(h types.Hash) (int64, bool) {
+// headerHeight returns the height of a block or of a header a peer announced: the chain first, then the headers p
+// itself sent, then those of the other peers (a block announced by one peer is often continued by another).
+//
+// The header heights are kept per peer, never in one shared table: headers of merged-mined blocks carry no proof
+// of work at this stage, so a peer can announce any number of them for free. With one shared table, a peer could
+// fill and reset it at will; honest peers still syncing then failed the lookup of their own previous header, were
+// charged for "unconnected headers" again and again, and ended up banned. Now a peer can only overwrite its own.
+func (s *Server) headerHeight(p *Peer, h types.Hash) (int64, bool) {
 	if idx := s.chain.Get(h); idx != nil {
 		return idx.Height, true
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	v, ok := s.hdrHeight[h]
+	if v, ok := p.headerHeight(h); ok {
+		return v, true
+	}
+	for _, o := range s.Peers() {
+		if o != p {
+			if v, ok := o.headerHeight(h); ok {
+				return v, true
+			}
+		}
+	}
+	return 0, false
+}
+
+func (p *Peer) headerHeight(h types.Hash) (int64, bool) {
+	p.hdrMu.Lock()
+	defer p.hdrMu.Unlock()
+	v, ok := p.hdrHeight[h]
 	return v, ok
 }
 
-func (s *Server) setHeaderHeight(h types.Hash, height int64) {
-	s.mu.Lock()
-	if len(s.hdrHeight) >= maxHeaderHeights {
-		s.hdrHeight = map[types.Hash]int64{}
+// setHeaderHeight records the height of a header p sent; the oldest entry leaves when the ring is full.
+func (p *Peer) setHeaderHeight(h types.Hash, height int64) {
+	p.hdrMu.Lock()
+	defer p.hdrMu.Unlock()
+	if p.hdrHeight == nil {
+		p.hdrHeight = map[types.Hash]int64{}
+		p.hdrRing = make([]types.Hash, maxPeerHeaderHeights)
 	}
-	s.hdrHeight[h] = height
-	s.mu.Unlock()
+	if _, ok := p.hdrHeight[h]; !ok {
+		if len(p.hdrHeight) >= maxPeerHeaderHeights {
+			delete(p.hdrHeight, p.hdrRing[p.hdrNext])
+		}
+		p.hdrRing[p.hdrNext] = h
+		p.hdrNext = (p.hdrNext + 1) % maxPeerHeaderHeights
+	}
+	p.hdrHeight[h] = height
 }
 
 // claim marks a block as requested from peer id; false if another peer already has it in flight.
@@ -802,7 +833,7 @@ func (s *Server) knownAddrs(max int) []NetAddr {
 		p.mu.Lock()
 		la := p.listenAddr
 		p.mu.Unlock()
-		if p.ready.Load() && la != nil {
+		if p.ready.Load() && la != nil && s.gossipable(*la) { // never advertise what we would not accept
 			out = append(out, *la)
 		}
 	}
@@ -843,6 +874,11 @@ type Peer struct {
 	oneShot     bool         // seed node connection
 	sentAddr    atomic.Bool  // answered a getaddr already
 	sendBytes   atomic.Int64 // payload bytes queued in sendCh, not yet written
+
+	hdrMu     sync.Mutex // guards the three fields below; a leaf lock (nothing else is locked while it is held)
+	hdrHeight map[types.Hash]int64
+	hdrRing   []types.Hash
+	hdrNext   int
 
 	mu          sync.Mutex
 	lastMempool time.Time // last mempool request answered
@@ -1425,7 +1461,7 @@ func (p *Peer) onHeaders(hs []types.Header) {
 		h := &hs[i]
 		hash := h.Hash()
 		if i == 0 {
-			ph, ok := p.s.headerHeight(h.PrevBlock)
+			ph, ok := p.s.headerHeight(p, h.PrevBlock)
 			if !ok {
 				// Not connecting to anything we know: ask again from our locator.
 				p.s.Misbehave(p, 5, "unconnected headers")
@@ -1445,7 +1481,7 @@ func (p *Peer) onHeaders(hs []types.Header) {
 			}
 		}
 		height := prevHeight + 1
-		p.s.setHeaderHeight(hash, height)
+		p.setHeaderHeight(hash, height)
 		p.markKnown(hash)
 		if !p.s.chain.IsKnown(hash) {
 			p.mu.Lock()
@@ -1709,14 +1745,21 @@ func (s *Server) avoidDial(addr string, d time.Duration) {
 	s.mu.Unlock()
 }
 
-// duplicateToDrop: if another connection to the same node (same version nonce) exists, returns the one to close.
-// Both ends decide identically: keep the link initiated by the node with the lower nonce; if both links were
-// initiated by the same node, close the newer one (p).
+// duplicateToDrop: if another connection to the same node exists, returns the one to close. Both ends decide
+// identically: keep the link initiated by the node with the lower nonce; if both links were initiated by the same
+// node, close the newer one (p).
+//
+// "The same node" means the same version nonce AND the same remote IP. The nonce alone proves nothing: every node
+// sends its nonce to every peer, so anyone can claim the nonce of an honest node. With the nonce alone, a peer
+// connecting from elsewhere with the nonce of node B made this node close its own link to B, stop dialing B and
+// forget B's address. The remote IP of a TCP connection cannot be claimed, so two links are merged only when both
+// really end at one host; two links to one node seen under different IPs simply both stay.
 func (s *Server) duplicateToDrop(p *Peer, nonce uint64) *Peer {
+	host := hostOf(p.addr)
 	s.mu.Lock()
 	var q *Peer
 	for _, x := range s.peers {
-		if x != p && x.remoteNonce.Load() == nonce {
+		if x != p && x.remoteNonce.Load() == nonce && hostOf(x.addr) == host {
 			q = x
 			break
 		}

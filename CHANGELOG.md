@@ -25,6 +25,17 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
   8 MiB and disconnects it after 60 s; any peer above 16 MiB of queued data is disconnected at once, whatever the
   message; the mempool is sent to a peer at most once per 30 s.
 
+- **p2p: any peer could make a node close its connection to an honest node** (internal review after the two
+  reports above). Two connections with the same version nonce were treated as one node and one was closed, but a
+  node sends its nonce to every peer: a peer connecting from elsewhere with the nonce of node B made the node drop
+  its own link to B, stop dialing B for 10 minutes and forget B's address, or refuse B later. Connections are now
+  merged only when the nonce and the remote IP are both the same.
+- **p2p: a peer could get honest peers banned on a syncing node** (internal review). Header heights of all peers
+  lived in one table that was emptied when full, and headers of merged-mined blocks cost nothing to announce: a
+  peer could empty it at will, honest peers then failed the lookup of their own previous header, were charged for
+  "unconnected headers" each time and were banned for 24 h. Header heights are now kept per peer (the last 4000).
+- p2p: a node no longer advertises the address of a peer it would not accept itself (non-routable, system port).
+
 ## [1.0.0-testnet9] - 2026-12-19
 
 ### Changed
