@@ -284,3 +284,57 @@ func TestOrphanPool(t *testing.T) {
 		t.Fatal("orphan not resolved by a confirmed parent")
 	}
 }
+
+// A transaction whose lock time is not reached cannot be in the next block. The pool must refuse it: templates
+// take pooled transactions as they are, so one such transaction made every mined block invalid (2026-12-20 review).
+func TestNonFinalTxCannotStopMining(t *testing.T) {
+	e := setup(t)
+	locked := func(op types.OutPoint, lock uint32) *types.Tx {
+		tx := &types.Tx{Version: 1, LockTime: lock,
+			Inputs:  []types.TxIn{{Prev: op, Sequence: 0}},
+			Outputs: []types.TxOut{{Value: e.value(op) - 10_000, ScriptPubKey: e.script}}}
+		ss, err := consensus.SignP2PKH(tx, 0, e.script, e.key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tx.Inputs[0].ScriptSig = ss
+		return tx
+	}
+	next := e.c.Height() + 1
+	if _, err := e.mp.Accept(locked(e.coins[0], uint32(next+1000))); !errors.Is(err, mempool.ErrNonFinal) {
+		t.Fatalf("height-locked tx far in the future: got %v", err)
+	}
+	if _, err := e.mp.Accept(locked(e.coins[0], 4_000_000_000)); !errors.Is(err, mempool.ErrNonFinal) {
+		t.Fatalf("time-locked tx far in the future: got %v", err)
+	}
+	// a lock time already reached is fine, and so is the same lock with final sequences
+	if _, err := e.mp.Accept(locked(e.coins[1], uint32(next-1))); err != nil {
+		t.Fatalf("lock time reached: %v", err)
+	}
+	fin := locked(e.coins[2], uint32(next+1000))
+	fin.Inputs[0].Sequence = 0xffffffff
+	ss, _ := consensus.SignP2PKH(fin, 0, e.script, e.key)
+	fin.Inputs[0].ScriptSig = ss
+	if _, err := e.mp.Accept(fin); err != nil {
+		t.Fatalf("final sequences disable the lock time: %v", err)
+	}
+	// and mining goes on with what the pool holds
+	tpl, err := mining.NewTemplate(e.c, e.mp, types.AlgoSHA256D, false, e.script)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tpl.Block.Txs) != 3 {
+		t.Fatalf("template has %d txs, want coinbase + 2", len(tpl.Block.Txs))
+	}
+	if err := solve(tpl.Block); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.c.ProcessBlock(tpl.Block); err != nil {
+		t.Fatalf("block built from the template was rejected: %v", err)
+	}
+	// second line of defence: a pooled tx that is not final for the template's height is left out with its children
+	txs, _ := e.mp.SelectForBlockAt(1<<20, 0, 0)
+	if len(txs) != 0 {
+		t.Fatalf("pool should be empty after the block, has %d", len(txs))
+	}
+}

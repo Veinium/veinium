@@ -3,6 +3,7 @@
 package mining
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/binary"
 	"errors"
@@ -99,7 +100,7 @@ func NewTemplate(c *chain.Chain, mp *mempool.Mempool, algo int, aux bool, payScr
 		for _, d := range descs {
 			fee[d.ID] = d.Fee
 		}
-		txs, t.Fees = mp.SelectForBlock(MaxTemplateTxBytes)
+		txs, t.Fees = mp.SelectForBlockAt(MaxTemplateTxBytes, t.Height, tip.MedianTimePast())
 		for _, tx := range txs {
 			t.TxFees = append(t.TxFees, fee[tx.TxID()])
 		}
@@ -109,7 +110,9 @@ func NewTemplate(c *chain.Chain, mp *mempool.Mempool, algo int, aux bool, payScr
 		return nil, consensus.ErrDevFundUnset
 	}
 	extra := make([]byte, 8)
-	rand.Read(extra)
+	for rand.Read(extra); bytes.Contains(extra, consensus.MergedMiningMagic); rand.Read(extra) {
+		// a Veinium coinbase must not contain the merged-mining magic (consensus.ErrCoinbaseAuxMagic)
+	}
 	cb := consensus.CreateCoinbaseWithDevFund(t.Height, t.Reward, t.Fees, payScript,
 		append(consensus.PushData(extra), consensus.PushData([]byte("/veiniumd/"))...), p)
 	b := &types.Block{Txs: append([]*types.Tx{cb}, txs...)}

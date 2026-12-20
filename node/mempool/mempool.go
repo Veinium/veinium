@@ -37,12 +37,16 @@ var (
 	ErrNonStandard = errors.New("non-standard")
 	ErrFull        = errors.New("mempool full")
 	ErrOrphanTx    = errors.New("orphan transaction (missing parents)")
+	// ErrNonFinal: the transaction could not be mined in the next block (lock time not reached). The pool only
+	// holds transactions the next block can contain: block templates take them as they are, so one pooled
+	// non-final transaction made every block built from a template invalid (mining stopped for everyone).
+	ErrNonFinal = errors.New("non-final")
 )
 
 // ChainView is what the mempool needs from the chain.
 type ChainView interface {
 	Utxo() *store.UtxoSet
-	Height() int64
+	Tip() *consensus.BlockIndex
 	Params() *consensus.Params
 }
 
@@ -284,7 +288,11 @@ func (m *Mempool) accept(tx *types.Tx) (*TxDesc, error) {
 		}
 	}
 	p := m.chain.Params()
-	nextHeight := m.chain.Height() + 1
+	tip := m.chain.Tip()
+	nextHeight := tip.Height + 1
+	if !consensus.IsFinalTx(tx, nextHeight, tip.MedianTimePast()) {
+		return nil, ErrNonFinal
+	}
 	utxo := m.chain.Utxo()
 
 	m.mu.Lock()
@@ -525,6 +533,13 @@ func (m *Mempool) Info() (int, int) {
 // SelectForBlock returns transactions ordered by feerate (parents always before children) totalling at most
 // maxBytes, and the sum of their fees.
 func (m *Mempool) SelectForBlock(maxBytes int) ([]*types.Tx, int64) {
+	return m.SelectForBlockAt(maxBytes, -1, 0)
+}
+
+// SelectForBlockAt is SelectForBlock for a block at height whose previous block has median time past mtp: a
+// transaction that is not final there is left out, with everything that spends it (height < 0: no such check).
+// Accept already refuses non-final transactions; this second check covers a tip that moved back (reorg).
+func (m *Mempool) SelectForBlockAt(maxBytes int, height, mtp int64) ([]*types.Tx, int64) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	cands := make([]*TxDesc, 0, len(m.pool))
@@ -546,6 +561,9 @@ func (m *Mempool) SelectForBlock(maxBytes int) ([]*types.Tx, int64) {
 		progress = false
 		for _, d := range cands {
 			if included[d.ID] || size+d.Size > maxBytes {
+				continue
+			}
+			if height >= 0 && !consensus.IsFinalTx(d.Tx, height, mtp) {
 				continue
 			}
 			ok := true

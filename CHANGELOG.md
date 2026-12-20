@@ -44,6 +44,12 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
   parent of a chain chose its epoch freely and later parents had to stay within 2 epochs of it, so one block with
   a made-up parent at epoch 0 excluded real Firo blocks (epoch 650). A firopow parent must now declare a Firo
   height >= 1,205,100, Firo's terminal epoch (public testnet: from height 5000; mainnet: from genesis).
+- **mempool: one transaction could stop mining for everyone** (internal review). The pool accepted transactions
+  whose lock time was not reached, and block templates took pooled transactions as they were: every block built
+  from a template (getblocktemplate, createauxblock, generatetoaddress) was then invalid until the transaction
+  expired, 72 hours later. Non-final transactions are now refused by the pool (`non-final`) and left out of
+  templates. Confirmed on the old code: the pool accepted the transaction and the next mined block was rejected.
+- mining: the random bytes of the node's own coinbase never contain the merged-mining magic.
 - p2p: a node no longer advertises the address of a peer it would not accept itself (non-routable, system port).
 
 ## [1.0.0-testnet9] - 2026-12-19
