@@ -186,8 +186,10 @@ the mix hash is verified. Firo main-net clamp: epochs above 926 (heights ≥ 1,2
 Context rules, checked before the PoW:
 - odocrypt: |parent nTime − block nTime| ≤ 7200 s (`MaxOdocryptParentDrift`), so the cipher key cannot be chosen
   freely (otherwise `aux-parent-time`).
-- firopow: the parent epoch must stay within ±2 (`MaxFiroPowEpochDelta`) of the last firopow parent recorded on the
-  branch (the first one is free), bounding the light caches a node must build.
+- firopow: the parent must declare a Firo height >= 1,205,100, where Firo uses its terminal epoch (650) for every
+  block (mainnet: from genesis; public testnet: from height 5000). A node therefore builds one FiroPoW light cache,
+  and nobody can pin the algo to another epoch. Regtest, and the public testnet below height 5000, use the older
+  rule: within ±2 epochs (`MaxFiroPowEpochDelta`) of the last firopow parent on the branch, the first one free.
 
 Verified against Firo's firopow_test_vectors (55 vectors, epochs 0-419), the FIPS SHA-512/256 vectors and real
 parent blocks (`pow/testdata/new_algo_blocks.json`): DigiByte skein 24748142/45/47, qubit 24748138/41/51,

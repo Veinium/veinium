@@ -78,3 +78,42 @@ func TestVeiniumBlockCannotBeAnAuxParent(t *testing.T) {
 		t.Fatal("activation heights: testnet constant, mainnet from genesis")
 	}
 }
+
+// A firopow parent must sit at Firo's terminal epoch on mainnet and testnet: otherwise the first firopow block of
+// a chain fixed the epoch for everyone (a made-up parent at epoch 0 shut real Firo miners out for good).
+func TestFiroPowParentMustBeTerminalEpoch(t *testing.T) {
+	mk := func(height uint32) *types.AuxPow {
+		hdr := make([]byte, ParentHeaderLenKawPow)
+		hdr[80], hdr[81], hdr[82], hdr[83] = byte(height), byte(height>>8), byte(height>>16), byte(height>>24)
+		return &types.AuxPow{ParentHeader: hdr}
+	}
+	prev := &BlockIndex{Height: 10}
+	mp := MainNetParams()
+	if mp.FiroPowMinParentHeight != 1205100 || mp.FiroPowMinParentFrom != 0 {
+		t.Fatalf("mainnet: terminal rule from genesis, got %d from %d", mp.FiroPowMinParentHeight, mp.FiroPowMinParentFrom)
+	}
+	if err := checkFiroPowContext(mk(0), prev, mp); !errors.Is(err, ErrAuxKawPowEpoch) {
+		t.Fatalf("made-up parent at epoch 0 on mainnet: got %v", err)
+	}
+	if err := checkFiroPowContext(mk(1205099), prev, mp); !errors.Is(err, ErrAuxKawPowEpoch) {
+		t.Fatalf("last pre-terminal height: got %v", err)
+	}
+	for _, h := range []uint32{1205100, 1432884, 5_000_000} {
+		if err := checkFiroPowContext(mk(h), prev, mp); err != nil {
+			t.Fatalf("real Firo height %d: %v", h, err)
+		}
+		if FiroPowParentEpoch(mk(h)) != 650 {
+			t.Fatalf("height %d is not at the terminal epoch", h)
+		}
+	}
+	tp := TestNetParams()
+	if err := checkFiroPowContext(mk(0), &BlockIndex{Height: tp.FiroPowMinParentFrom - 2}, tp); err != nil {
+		t.Fatalf("testnet below the activation height keeps the old rule: %v", err)
+	}
+	if err := checkFiroPowContext(mk(0), &BlockIndex{Height: tp.FiroPowMinParentFrom - 1}, tp); err == nil {
+		t.Fatal("testnet from the activation height: epoch 0 parent accepted")
+	}
+	if err := checkFiroPowContext(mk(0), prev, RegTestParams()); err != nil {
+		t.Fatalf("regtest has no such rule: %v", err)
+	}
+}

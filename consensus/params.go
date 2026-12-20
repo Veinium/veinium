@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"vein/core/types"
+	"vein/pow"
 )
 
 const (
@@ -81,6 +82,14 @@ type Params struct {
 	// together. Below it (live testnet3 history only) the single-window rule applies. 0 = from genesis.
 	KawPowMultiParentHeight int64
 
+	// FiroPowMinParentHeight (0 = no rule, regtest): a firopow parent must declare a Firo height >= this value, from
+	// Veinium height FiroPowMinParentFrom. Mainnet and testnet use pow.FiroPowTerminalHeight: Firo verifies every
+	// block from that height with one fixed epoch (650), which is where the real Firo chain is for good. Without
+	// it the first firopow block of a chain chose the epoch freely and every later parent had to stay within
+	// MaxFiroPowEpochDelta of it: one block with a made-up parent at epoch 0 shut real Firo miners out.
+	FiroPowMinParentHeight int64
+	FiroPowMinParentFrom   int64
+
 	// CoinbaseNoAuxMagicHeight is the first height at which a Veinium coinbase input script must not contain the
 	// merged-mining magic (ErrCoinbaseAuxMagic). 0 = from genesis (mainnet, regtest).
 	CoinbaseNoAuxMagicHeight int64
@@ -144,20 +153,21 @@ func (p *Params) setActivation(enabled types.AlgoMask) {
 
 func baseParams() *Params {
 	return &Params{
-		TargetSpacing:     60,
-		LWMAWindow:        45,
-		MaxConsecutive:    6,
-		MaxFutureTime:     120,
-		BaseSubsidy:       10 * CoinUnit,
-		HalvingInterval:   1_051_200,
-		MaxMoney:          MaxMoney,
-		CoinbaseMaturity:  100,
-		BalanceWindow:     360,
-		FinalityDepth:     10,
-		FinalityPerFamily: 2,
-		FinalityFamilies:  2,
-		ChainID:           VeinChainID,
-		RegistryDeepDepth: 3,
+		TargetSpacing:          60,
+		FiroPowMinParentHeight: pow.FiroPowTerminalHeight,
+		LWMAWindow:             45,
+		MaxConsecutive:         6,
+		MaxFutureTime:          120,
+		BaseSubsidy:            10 * CoinUnit,
+		HalvingInterval:        1_051_200,
+		MaxMoney:               MaxMoney,
+		CoinbaseMaturity:       100,
+		BalanceWindow:          360,
+		FinalityDepth:          10,
+		FinalityPerFamily:      2,
+		FinalityFamilies:       2,
+		ChainID:                VeinChainID,
+		RegistryDeepDepth:      3,
 	}
 }
 
@@ -270,6 +280,7 @@ func TestNetParams() *Params {
 	p.DevFundHeight = TestNetDevFundHeight
 	p.KawPowMultiParentHeight = TestNetKawPowMultiParentHeight
 	p.CoinbaseNoAuxMagicHeight = TestNetCoinbaseNoAuxMagicHeight
+	p.FiroPowMinParentFrom = TestNetCoinbaseNoAuxMagicHeight // same upgrade deadline
 	p.Genesis = genesisFor(p, &testGenesis)
 	p.GenesisHash = p.Genesis.Hash()
 	return p
@@ -287,6 +298,7 @@ func RegTestParams() *Params {
 	p.MaxMoney = 2 * p.BaseSubsidy * p.HalvingInterval
 	p.setPowLimits(regTestPowLimitBits)
 	p.setActivation(regTestAlgos)
+	p.FiroPowMinParentHeight = 0 // regtest mines synthetic low-height firopow parents
 	p.DevFundScript = mustDevFundScript(RegTestDevFundAddress, p)
 	p.DevFundHeight = RegTestDevFundHeight
 	p.Genesis = genesisFor(p, &regGenesis)

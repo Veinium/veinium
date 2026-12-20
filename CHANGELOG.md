@@ -40,6 +40,10 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
   two rewards and twice the chain work. A Veinium coinbase input script must no longer contain the merged-mining
   magic `fabe6d6d` (public testnet: from height 5000; mainnet: from genesis). No block of the public testnet
   used this. **Every node must upgrade before height 5000.**
+- **consensus: the first firopow block could shut real Firo miners out** (internal review). The first firopow
+  parent of a chain chose its epoch freely and later parents had to stay within 2 epochs of it, so one block with
+  a made-up parent at epoch 0 excluded real Firo blocks (epoch 650). A firopow parent must now declare a Firo
+  height >= 1,205,100, Firo's terminal epoch (public testnet: from height 5000; mainnet: from genesis).
 - p2p: a node no longer advertises the address of a peer it would not accept itself (non-routable, system port).
 
 ## [1.0.0-testnet9] - 2026-12-19

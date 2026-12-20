@@ -53,10 +53,17 @@ func progPowParentEpoch(algo int, aux *types.AuxPow) (epoch, maxEpoch int) {
 	return KawPowParentEpoch(aux), pow.KawPowMaxEpoch
 }
 
-func checkFiroPowContext(aux *types.AuxPow, prev *BlockIndex) error {
+func checkFiroPowContext(aux *types.AuxPow, prev *BlockIndex, p *Params) error {
 	e := FiroPowParentEpoch(aux)
 	if e < 0 || e > pow.FiroPowMaxEpoch {
 		return ErrAuxKawPowEpoch
+	}
+	if p != nil && p.FiroPowMinParentHeight > 0 && prev.Height+1 >= p.FiroPowMinParentFrom {
+		if ph := int64(binary.LittleEndian.Uint32(aux.ParentHeader[80:84])); ph < p.FiroPowMinParentHeight {
+			return fmt.Errorf("%w: firopow parent height %d below %d (only the terminal epoch is accepted)",
+				ErrAuxKawPowEpoch, ph, p.FiroPowMinParentHeight)
+		}
+		return nil // every such parent uses the terminal epoch: no epoch can drift
 	}
 	for x := prev.LastOfAlgo(types.AlgoFiroPow); x != nil; x = x.prevSameAlgo() {
 		if !x.HasAuxPow || x.ParentHeight < 0 || x.ParentHeight > pow.FiroPowMaxHeight {

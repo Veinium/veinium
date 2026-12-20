@@ -42,6 +42,8 @@ const (
 const (
 	FiroPowMaxEpoch      = 1205100/FiroPowEpochLength - 1 // 926
 	FiroPowTerminalEpoch = 650
+	// FiroPowTerminalHeight: from this Firo height every block is verified with FiroPowTerminalEpoch.
+	FiroPowTerminalHeight = (FiroPowMaxEpoch + 1) * FiroPowEpochLength // 1205100
 	// FiroPowMaxHeight: Firo passes the height to ProgPoW as a C int; larger values are rejected.
 	FiroPowMaxHeight = 1<<31 - 1
 )

@@ -418,7 +418,7 @@ func CheckAuxContextual(h *types.Header, aux *types.AuxPow, prev *BlockIndex, p 
 		return checkOdocryptContext(h, aux)
 	}
 	if h.Algo() == types.AlgoFiroPow {
-		return checkFiroPowContext(aux, prev)
+		return checkFiroPowContext(aux, prev, p)
 	}
 	if h.Algo() != types.AlgoKawPow {
 		return nil
