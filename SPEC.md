@@ -103,6 +103,12 @@ Validation of an AuxPoW block B (algo a):
 
 These byte formats are unchanged from the 3-algo version (Miningcore vectors regenerate byte-identical).
 
+**A Veinium block is never a parent.** The coinbase input script of a Veinium block must not contain the
+merged-mining magic `fabe6d6d` (public testnet: from height 5000; mainnet: from genesis). A direct Veinium block has
+the shape of a bitcoin80 parent (80-byte header, coinbase first): with a commitment in its coinbase, one proof of work
+would validate both that block and the aux block it commits to. Pools must not place these four bytes in the Veinium
+coinbase (an extranonce that happens to contain them makes the block invalid; the odds are about 1 in a billion).
+
 ### 3.2 zcash parents (equihash200, equihash144)
 
 - ParentHeader = the complete Zcash-family header: 140 bytes (version, prev, merkle root, block commitments,

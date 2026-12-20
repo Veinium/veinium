@@ -34,6 +34,12 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
   lived in one table that was emptied when full, and headers of merged-mined blocks cost nothing to announce: a
   peer could empty it at will, honest peers then failed the lookup of their own previous header, were charged for
   "unconnected headers" each time and were banned for 24 h. Header heights are now kept per peer (the last 4000).
+- **consensus: one proof of work could validate two blocks** (internal review). A direct Veinium block has the shape
+  of a bitcoin80 AuxPoW parent. A miner could build an aux block B, then a direct block A on top of it whose
+  coinbase commits to B, and mine A once: A was valid by its own hash and B was valid with A as its parent, for
+  two rewards and twice the chain work. A Veinium coinbase input script must no longer contain the merged-mining
+  magic `fabe6d6d` (public testnet: from height 5000; mainnet: from genesis). No block of the public testnet
+  used this. **Every node must upgrade before height 5000.**
 - p2p: a node no longer advertises the address of a peer it would not accept itself (non-routable, system port).
 
 ## [1.0.0-testnet9] - 2026-12-19

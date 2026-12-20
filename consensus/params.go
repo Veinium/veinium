@@ -81,6 +81,10 @@ type Params struct {
 	// together. Below it (live testnet3 history only) the single-window rule applies. 0 = from genesis.
 	KawPowMultiParentHeight int64
 
+	// CoinbaseNoAuxMagicHeight is the first height at which a Veinium coinbase input script must not contain the
+	// merged-mining magic (ErrCoinbaseAuxMagic). 0 = from genesis (mainnet, regtest).
+	CoinbaseNoAuxMagicHeight int64
+
 	// DevFundScript is the scriptPubKey every coinbase must pay the development fund to (SPEC §6.1); nil only while
 	// the mainnet address is the placeholder. DevFundHeight is the first height the rule applies to (<= 0: never).
 	DevFundScript []byte
@@ -227,6 +231,10 @@ const TestNetNewAlgosHeight int64 = 3000
 // epoch 623 was refused by the single ±2 window).
 const TestNetKawPowMultiParentHeight int64 = 3300
 
+// TestNetCoinbaseNoAuxMagicHeight is the public testnet activation height of ErrCoinbaseAuxMagic (found in the
+// 2026-12-20 review; the height leaves the testnet nodes more than a day to upgrade).
+const TestNetCoinbaseNoAuxMagicHeight int64 = 5000
+
 // MainNetParams returns a fresh copy of the main network parameters.
 func MainNetParams() *Params {
 	p := baseParams()
@@ -261,6 +269,7 @@ func TestNetParams() *Params {
 	p.DevFundScript = mustDevFundScript(TestNetDevFundAddress, p)
 	p.DevFundHeight = TestNetDevFundHeight
 	p.KawPowMultiParentHeight = TestNetKawPowMultiParentHeight
+	p.CoinbaseNoAuxMagicHeight = TestNetCoinbaseNoAuxMagicHeight
 	p.Genesis = genesisFor(p, &testGenesis)
 	p.GenesisHash = p.Genesis.Hash()
 	return p

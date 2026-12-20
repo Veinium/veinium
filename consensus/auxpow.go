@@ -41,6 +41,14 @@ var (
 	ErrAuxChainIndex    = errors.New("auxpow: wrong chain index")
 	ErrAuxParentPow     = errors.New("auxpow: parent pow does not meet Veinium target")
 	ErrAuxDirectKawPow  = errors.New("pow: this algo can only be merged-mined (auxpow)")
+	// ErrCoinbaseAuxMagic: a Veinium coinbase input script contains the merged-mining magic. A direct Veinium block
+	// is an 80-byte header with a coinbase, the very shape of a bitcoin80 AuxPoW parent: with a commitment in its
+	// coinbase it would be valid by its own hash AND serve as the parent of the aux block below it, so one proof
+	// of work would pay for two Veinium blocks (two rewards, twice the chain work). The commitment is only ever
+	// read from the parent coinbase input script, so a Veinium coinbase that cannot hold the magic cannot be a
+	// parent. (Namecoin-family chains close the same hole with a chain id in the version field; real parents use
+	// those bits freely here, version rolling and DigiByte algo bits included, hence this rule instead.)
+	ErrCoinbaseAuxMagic = errors.New("coinbase: input script contains the merged-mining magic")
 	ErrAuxDataOnDirect  = errors.New("pow: auxpow data on a non-auxpow block")
 	ErrHighHash         = errors.New("pow: hash above target")
 	ErrAuxKawPowNonce32 = errors.New("auxpow: kawpow parent nonce32 (bytes 76..80) must be 0")

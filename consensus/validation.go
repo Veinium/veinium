@@ -169,6 +169,9 @@ func CheckContextual(b *types.Block, prev *BlockIndex, p *Params, now int64) err
 	if !bytes.HasPrefix(b.Txs[0].Inputs[0].ScriptSig, BIP34HeightScript(height)) {
 		return ErrBadHeight
 	}
+	if height >= p.CoinbaseNoAuxMagicHeight && bytes.Contains(b.Txs[0].Inputs[0].ScriptSig, MergedMiningMagic) {
+		return ErrCoinbaseAuxMagic
+	}
 	mtp := prev.MedianTimePast()
 	for _, tx := range b.Txs {
 		if !IsFinalTx(tx, height, mtp) {
