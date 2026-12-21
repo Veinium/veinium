@@ -54,6 +54,33 @@ type Chain struct {
 	orphanFIFO []types.Hash
 	seq        uint64
 	final      *BlockIndex // sticky: highest block ever final on the active chain (never disconnected)
+	// With trackApplied (a node that validates connected blocks against its UTXO set), final advances only from the
+	// node's applied tip (SetApplied), never from blocks connected here but not yet validated.
+	trackApplied bool
+}
+
+// TrackApplied makes finality follow the node's applied tip (SetApplied) instead of the consensus tip. A node that
+// validates blocks against its UTXO set after Connect must call it before connecting any block: otherwise a side
+// branch activated in bulk could make a block final before the node has checked it, and a block that then fails
+// those checks could no longer be invalidated (ErrReorgBelowFinal) while honest blocks fork below it.
+func (c *Chain) TrackApplied() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.trackApplied = true
+}
+
+// SetApplied tells the chain that the node's applied tip is idx (the last block fully validated and applied, or the
+// tip after a disconnect). Sticky finality advances only when the applied tip is the consensus tip, i.e. once every
+// block of the chosen branch passed the node's checks: a valid prefix of a branch that later fails is never final.
+func (c *Chain) SetApplied(idx *BlockIndex) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.trackApplied || idx == nil || idx != c.tip() {
+		return
+	}
+	if lf := LastFinal(idx, c.p); lf != nil && (c.final == nil || lf.Height > c.final.Height) {
+		c.final = lf
+	}
 }
 
 // NewChain creates a chain holding the genesis block of p (genesis is connected and has data).
@@ -143,6 +170,9 @@ func (c *Chain) LastFinal() *BlockIndex {
 }
 
 func (c *Chain) lastFinal() *BlockIndex {
+	if c.trackApplied {
+		return c.final // advanced by SetApplied only, from fully applied tips
+	}
 	lf := LastFinal(c.tip(), c.p)
 	if c.final != nil && (lf == nil || c.final.Height > lf.Height) {
 		return c.final
@@ -415,7 +445,9 @@ func (c *Chain) activateBest() (disconnected, connected []*BlockIndex, err error
 		}
 		c.main = append(c.main[:fork.Height+1], connected...)
 		delete(c.candidates, best)
-		c.final = c.lastFinal()
+		if !c.trackApplied {
+			c.final = c.lastFinal()
+		}
 		return disconnected, connected, nil
 	}
 }
@@ -467,4 +499,12 @@ func (c *Chain) Invalidate(idx *BlockIndex) (disconnected, connected []*BlockInd
 	}
 	d2, conn, err := c.activateBest()
 	return append(disconnected, d2...), conn, err
+}
+
+// NewTrackedChain is NewChain with TrackApplied set: for a node that validates connected blocks against its UTXO
+// set and reports its applied tip with SetApplied.
+func NewTrackedChain(p *Params) *Chain {
+	c := NewChain(p)
+	c.TrackApplied()
+	return c
 }

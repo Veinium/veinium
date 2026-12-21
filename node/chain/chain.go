@@ -142,7 +142,7 @@ func OpenWithOptions(dir string, p *consensus.Params, logger *log.Logger, opt Op
 		logger = log.Default()
 	}
 	c := &Chain{
-		p: p, dir: dir, st: st, utxo: store.NewUtxoSet(), cc: consensus.NewChain(p), registry: consensus.NewRegistry(),
+		p: p, dir: dir, st: st, utxo: store.NewUtxoSet(), cc: consensus.NewTrackedChain(p), registry: consensus.NewRegistry(),
 		orphans: map[types.Hash]*types.Block{}, orphPrev: map[types.Hash][]types.Hash{}, orphSize: map[types.Hash]int{}, opt: opt,
 		Now: func() int64 { return time.Now().Unix() }, Log: logger, lastSnap: time.Now(), lp: newLightPolicy(),
 	}
@@ -304,6 +304,7 @@ func (c *Chain) recoverFromSnapshot() error {
 	for x := idx; x != nil; x = x.Parent {
 		c.main[x.Height] = x
 	}
+	c.cc.SetApplied(c.tip()) // the snapshot's blocks were validated when they were first applied
 	return c.syncToConsensus()
 }
 
@@ -352,6 +353,7 @@ func (c *Chain) apply(disc, conn []*consensus.BlockIndex) (*consensus.BlockIndex
 		if err := c.disconnectTip(); err != nil {
 			return nil, fmt.Errorf("disconnect %s: %w", idx.Hash, err)
 		}
+		c.cc.SetApplied(c.tip())
 	}
 	for _, idx := range conn {
 		if idx.Parent != c.tip() {
@@ -367,6 +369,7 @@ func (c *Chain) apply(disc, conn []*consensus.BlockIndex) (*consensus.BlockIndex
 		if err := c.connectBlock(b, idx); err != nil {
 			return idx, err
 		}
+		c.cc.SetApplied(idx) // finality only ever covers blocks that passed the UTXO checks
 		c.pending = append(c.pending, event{connect: true, b: b, idx: idx})
 		if idx.Algo == types.AlgoKawPow || idx.Algo == types.AlgoFiroPow {
 			c.lightPinsDirty = true
