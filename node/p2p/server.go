@@ -420,7 +420,20 @@ func (s *Server) Misbehave(p *Peer, score int, reason string) {
 	}
 }
 
-// Ban bans an IP for d (persisted in banlist.json) and disconnects its peers. Loopback addresses are refused
+// banKey is what a ban covers: an IPv4 address, or the /64 of an IPv6 address (written as its first address). One
+// IPv6 subscriber owns a whole /64, so a ban on a single address would cost an attacker nothing.
+func banKey(host string) string {
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return host
+	}
+	if v4 := ip.To4(); v4 != nil {
+		return v4.String()
+	}
+	return ip.Mask(net.CIDRMask(64, 128)).String()
+}
+
+// Ban bans an IPv4 address or the /64 of an IPv6 address for d (persisted in banlist.json) and disconnects its peers. Loopback addresses are refused
 // unless Config.BanLoopback is set.
 func (s *Server) Ban(ip string, d time.Duration) error {
 	if net.ParseIP(ip) == nil {
@@ -429,12 +442,13 @@ func (s *Server) Ban(ip string, d time.Duration) error {
 	if isLoopback(ip) && !s.cfg.BanLoopback {
 		return ErrBanLoopback
 	}
+	key := banKey(ip)
 	s.mu.Lock()
-	s.bans[ip] = time.Now().Add(d)
+	s.bans[key] = time.Now().Add(d)
 	s.saveBansLocked()
 	var victims []*Peer
 	for _, p := range s.peers {
-		if hostOf(p.addr) == ip {
+		if banKey(hostOf(p.addr)) == key {
 			victims = append(victims, p)
 		}
 	}
@@ -447,6 +461,7 @@ func (s *Server) Ban(ip string, d time.Duration) error {
 
 // IsBanned reports whether ip is banned.
 func (s *Server) IsBanned(ip string) bool {
+	ip = banKey(ip)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	until, ok := s.bans[ip]

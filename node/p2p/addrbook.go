@@ -286,7 +286,9 @@ func (s *Server) loadBans() {
 	now := time.Now()
 	for ip, until := range fd.Bans {
 		if t := time.Unix(until, 0); t.After(now) && net.ParseIP(ip) != nil {
-			s.bans[ip] = t
+			if k := banKey(ip); t.After(s.bans[k]) {
+				s.bans[k] = t
+			}
 		}
 	}
 }
@@ -336,6 +338,7 @@ func (s *Server) Bans() []BanEntry {
 
 // Unban removes a ban; false if ip was not banned.
 func (s *Server) Unban(ip string) bool {
+	ip = banKey(ip)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, ok := s.bans[ip]; !ok {

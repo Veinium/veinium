@@ -28,6 +28,8 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
   return (for example a zero-fee transaction a miner had confirmed), the child stayed and spent an output that
   no longer existed. In both cases miners got invalid blocks until the transaction expired. Now the pool
   re-checks its transactions after each disconnected block. Regression test: `TestReorgKeepsTemplatesValid`.
+- p2p: a ban now covers the whole /64 of an IPv6 address (one subscriber owns a /64, so a ban on a single
+  address cost an attacker nothing and let the ban list grow without limit). IPv4 bans are unchanged.
 - pow: the KawPoW light caches kept in memory are limited to 512 MiB in total (eight caches at the maximum epoch
   would have held 1.3 GB).
 
