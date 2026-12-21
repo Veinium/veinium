@@ -22,6 +22,12 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
   window (Odocrypt, RandomX), the node marked the block itself invalid, while the rest of the network accepted
   it with the good proof: the node left the chain until an operator stepped in. Now such a copy is refused, the
   sender is banned, and the block stays acceptable. Regression test: `TestBadSecondProofDoesNotInvalidateBlock`.
+- **mempool: after a reorg, blocks built from the pool could be invalid** (internal review, 2026-12-21). When a
+  block left the main chain, its transactions went back to the pool, but a pool transaction spending one of them
+  was not linked to it again, so a template could place the child before its parent. If the parent could not
+  return (for example a zero-fee transaction a miner had confirmed), the child stayed and spent an output that
+  no longer existed. In both cases miners got invalid blocks until the transaction expired. Now the pool
+  re-checks its transactions after each disconnected block. Regression test: `TestReorgKeepsTemplatesValid`.
 - pow: the KawPoW light caches kept in memory are limited to 512 MiB in total (eight caches at the maximum epoch
   would have held 1.3 GB).
 

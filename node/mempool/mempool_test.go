@@ -338,3 +338,73 @@ func TestNonFinalTxCannotStopMining(t *testing.T) {
 		t.Fatalf("pool should be empty after the block, has %d", len(txs))
 	}
 }
+
+// TestReorgKeepsTemplatesValid: after a reorg that returns a confirmed transaction to the pool (or drops it), a
+// pool transaction that spends it must come after it in a template, or leave the pool. Otherwise every block
+// built from the pool is invalid and mining stops (internal review, 2026-12-21).
+func TestReorgKeepsTemplatesValid(t *testing.T) {
+	for _, relayable := range []bool{true, false} {
+		e := setup(t)
+		fee := int64(1000)
+		if !relayable {
+			fee = 0 // a miner may confirm a zero-fee transaction; the pool will not take it back
+		}
+		other := testutil.OpenChain(t, t.TempDir(), e.clk)
+		t.Cleanup(func() { other.Close() })
+		var hist []*types.Block
+		for x := e.c.Tip(); x.Height > 0; x = x.Parent {
+			b, err := e.c.GetBlock(x.Hash)
+			if err != nil {
+				t.Fatal(err)
+			}
+			hist = append(hist, b)
+		}
+		for i := len(hist) - 1; i >= 0; i-- {
+			if err := other.ProcessBlock(hist[i]); err != nil {
+				t.Fatal(err)
+			}
+		}
+		side1 := testutil.Mine(t, other, nil, e.clk, testutil.AlgoFor(other.Height()+1), false, e.script)
+		parent := e.simple(t, e.coins[0], fee)
+		blk := testutil.BuildBlock(t, e.c, nil, e.clk, testutil.AlgoFor(e.c.Height()+1), false, e.script)
+		blk.Txs = append(blk.Txs, parent)
+		blk.Txs[0].Outputs[0].Value += fee
+		blk.Header.MerkleRoot = blk.TxMerkleRoot()
+		blk.Header.Nonce = 0
+		if err := solve(blk); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.c.ProcessBlock(blk); err != nil {
+			t.Fatal(err)
+		}
+		child := e.spend(t, []types.OutPoint{{TxID: parent.TxID()}}, [][]byte{e.script}, parent.Outputs[0].Value-50_000)
+		if _, err := e.mp.Accept(child); err != nil {
+			t.Fatal(err)
+		}
+		// A second node with the same history mines two blocks without the parent: the first node reorgs.
+		for _, x := range []*types.Block{side1, testutil.Mine(t, other, nil, e.clk, testutil.AlgoFor(other.Height()+1), false, e.script)} {
+			if err := e.c.ProcessBlock(x); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if e.c.Tip().Hash != other.Tip().Hash {
+			t.Fatal("no reorg")
+		}
+		if e.mp.Has(parent.TxID()) != relayable {
+			t.Fatalf("relayable=%v: parent in pool = %v", relayable, e.mp.Has(parent.TxID()))
+		}
+		if !relayable && e.mp.Has(child.TxID()) {
+			t.Fatal("child of a dropped parent stayed in the pool")
+		}
+		b := testutil.BuildBlock(t, e.c, e.mp, e.clk, testutil.AlgoFor(e.c.Height()+1), false, e.script)
+		if err := solve(b); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.c.ProcessBlock(b); err != nil {
+			t.Fatalf("relayable=%v: block built from the pool is invalid: %v", relayable, err)
+		}
+		if want := map[bool]int{true: 3, false: 1}[relayable]; len(b.Txs) != want {
+			t.Fatalf("relayable=%v: block has %d txs, want %d", relayable, len(b.Txs), want)
+		}
+	}
+}

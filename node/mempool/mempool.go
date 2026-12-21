@@ -473,6 +473,45 @@ func (m *Mempool) BlockDisconnected(b *types.Block, _ *consensus.BlockIndex) {
 	for _, tx := range b.Txs[1:] {
 		m.accept(tx)
 	}
+	m.revalidate()
+}
+
+// revalidate runs after a block left the main chain. A pool transaction may spend an output of a transaction
+// that was confirmed in that block: the parent is back in the pool (the link must exist again, so templates put
+// it first) or gone (the child must go too). A coinbase output may also be immature again when the new tip is
+// lower. Without this, every block built from the pool could be invalid.
+func (m *Mempool) revalidate() {
+	p := m.chain.Params()
+	nextHeight := m.chain.Tip().Height + 1
+	utxo := m.chain.Utxo()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var bad []types.Hash
+	for id, d := range m.pool {
+		d.parents = d.parents[:0]
+		ok := true
+		for _, in := range d.Tx.Inputs {
+			if pd, inPool := m.pool[in.Prev.TxID]; inPool {
+				if int(in.Prev.Index) >= len(pd.Tx.Outputs) {
+					ok = false
+					break
+				}
+				d.parents = append(d.parents, pd.ID)
+				continue
+			}
+			e, found := utxo.Get(in.Prev)
+			if !found || (e.Coinbase && nextHeight-e.Height < int64(p.CoinbaseMaturity)) {
+				ok = false
+				break
+			}
+		}
+		if !ok {
+			bad = append(bad, id)
+		}
+	}
+	for _, id := range bad {
+		m.removeLocked(id, true)
+	}
 }
 
 // Has reports whether a tx is pooled.
