@@ -61,21 +61,23 @@ func TestLightCacheFakeBlocks(t *testing.T) {
 		t.Fatal("setup: epoch 160 is already resident (another test built it): pick an unused epoch")
 	}
 	var done atomic.Bool
-	var worst time.Duration
+	worstCh := make(chan time.Duration, 1)
 	go func() {
+		var w time.Duration
 		for !done.Load() {
 			t0 := time.Now()
 			_ = c.Tip()
 			_ = c.Height()
-			worst = max(worst, time.Since(t0))
+			w = max(w, time.Since(t0))
 			time.Sleep(5 * time.Millisecond)
 		}
+		worstCh <- w
 	}()
 	t0 := time.Now()
 	err := c.ProcessBlock(fake)
 	total := time.Since(t0)
 	done.Store(true)
-	time.Sleep(20 * time.Millisecond)
+	worst := <-worstCh
 	t.Logf("fake epoch 160: ProcessBlock %v (cache build outside the lock), worst chain-read latency meanwhile %v, err=%v",
 		total, worst, err)
 	if err == nil || chain.BanScore(err) < 100 {
