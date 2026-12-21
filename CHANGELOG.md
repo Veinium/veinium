@@ -4,7 +4,7 @@ All notable changes to Veinium (vein-core). Versions follow [Semantic Versioning
 builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were reconstructed from the git history
 (those builds were not tagged).
 
-## [Unreleased]
+## [1.0.0-testnet13] - 2026-12-21
 
 ### Security
 - **consensus: two valid merged-mining proofs for one KawPoW block could split the chain** (internal review,
