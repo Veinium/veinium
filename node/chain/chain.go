@@ -596,6 +596,12 @@ func (c *Chain) processBlock(b *types.Block) error {
 		}
 		return ruleErr(100, fmt.Errorf("block %s failed sanity checks: %w", h, err))
 	}
+	// The block hash does not cover the AuxPoW: the header may have been indexed earlier with another, valid
+	// proof (AcceptHeader then returned the existing entry without looking at this one). A proof that fails a
+	// contextual rule is this peer's fault and never makes the block invalid.
+	if err := consensus.CheckAuxContextual(&b.Header, b.AuxPow, prev, c.p); err != nil {
+		return ruleErr(100, fmt.Errorf("block %s: bad merged-mining proof: %w", h, err))
+	}
 	if err := consensus.CheckContextual(b, prev, c.p, now); err != nil {
 		if errors.Is(err, consensus.ErrTimeTooNew) {
 			return ruleErr(0, fmt.Errorf("block %s: %w", h, err))

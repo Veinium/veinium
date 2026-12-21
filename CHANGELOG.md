@@ -16,6 +16,12 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
   from a proof. This replaces the far-epoch door of 1.0.0-testnet12, which never became active, and it also
   closes the lock-out reported by Mehmet for good. From block 5000 on the public testnet and from the first block
   on mainnet (`KawPowFreeEpochHeight`). Regression test: `TestAuxPowTwoProofsSameVerdict`.
+- **node: a bad second proof could make a node reject a valid block for good** (internal review, 2026-12-21).
+  A node that already knew a block's header did not look at the merged-mining proof of a later copy before the
+  full block checks. If that copy carried a proof with valid work but a parent timestamp outside the allowed
+  window (Odocrypt, RandomX), the node marked the block itself invalid, while the rest of the network accepted
+  it with the good proof: the node left the chain until an operator stepped in. Now such a copy is refused, the
+  sender is banned, and the block stays acceptable. Regression test: `TestBadSecondProofDoesNotInvalidateBlock`.
 - pow: the KawPoW light caches kept in memory are limited to 512 MiB in total (eight caches at the maximum epoch
   would have held 1.3 GB).
 
