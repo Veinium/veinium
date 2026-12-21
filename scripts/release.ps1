@@ -112,6 +112,14 @@ function Set-GoEnv([string]$GoOS, [string]$GoArch) {
     $env:CGO_ENABLED = "0"
     $env:GOFLAGS = "-p=1"
     $env:GOTOOLCHAIN = "local"
+    # A release must never ship with a Go older than the one go.mod names: older patch releases carry known
+    # standard-library vulnerabilities (govulncheck, 2026-12-21). With GOTOOLCHAIN=local the go command also
+    # refuses, this check gives a clear message first.
+    $MinGo = [version]"1.27.5"
+    $gv = (& go env GOVERSION) -replace '^go', ''
+    if ([version]$gv -lt $MinGo) {
+        throw "release: Go $gv is too old, $MinGo or newer is required (put its bin folder first on PATH)"
+    }
     $env:GOWORK = "off"
     $env:GOEXPERIMENT = ""
     $env:SOURCE_DATE_EPOCH = "$SourceDateEpoch"

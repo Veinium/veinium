@@ -4,7 +4,13 @@ All notable changes to Veinium (vein-core). Versions follow [Semantic Versioning
 builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were reconstructed from the git history
 (those builds were not tagged).
 
-## [Unreleased]
+## [1.0.0-testnet14] - 2026-12-21
+
+### Security
+- build: releases are now built with Go 1.27.5. Every earlier release was built with Go 1.27.0, whose standard
+  library has 19 known vulnerabilities that our code can reach (found with govulncheck, mostly in the HTTP and
+  template code used by the explorer, the web wallet and the wallet servers). `go.mod` requires Go 1.27.5 and
+  the release script refuses an older Go. No consensus change.
 
 ### Changed
 - wallet: a payment that would need more inputs than fit in one transaction (100,000 bytes) is refused with a
