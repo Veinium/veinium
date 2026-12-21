@@ -12,6 +12,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"sync"
+	"sync/atomic"
 )
 
 const (
@@ -43,6 +44,9 @@ const kawpowCacheEntries = 8
 // not restricted by consensus, so eight caches at pow.KawPowMaxEpoch would hold 1.3 GB; eight real coins need
 // about 400 MB.
 const ctxCacheMaxBytes = 512 << 20
+
+// maxPinnedEpochs bounds the epochs PinLightEpochs keeps resident per variant.
+const maxPinnedEpochs = 4
 
 // lightCacheBytes is the size of the light cache of epoch (before rounding down to a prime item count).
 func lightCacheBytes(epoch int) int { return lightCacheInitSize + epoch*lightCacheGrowth }
@@ -206,6 +210,7 @@ type ctxEntry struct {
 	epoch int
 	once  sync.Once
 	ctx   *epochContext
+	built atomic.Bool // ctx is ready (set after the build, read without the LRU lock)
 }
 
 // ctxLRU is a per-variant LRU of epoch light contexts (KAWPOW and FiroPoW keep separate caches: their dataset
@@ -217,10 +222,15 @@ type ctxLRU struct {
 	entries  int
 	fullInit int
 	bytes    int // sum of lightCacheBytes over the entries
+	// pinned epochs are never evicted (the epochs the main chain uses, see PinLightEpochs): blocks naming other
+	// epochs cannot push them out. At most maxPinnedEpochs; they still count in entries and bytes.
+	pinned map[int]bool
+	builds atomic.Int64 // contexts built by this LRU (monitoring)
 }
 
 func newCtxLRU(entries, fullInit int) *ctxLRU {
-	return &ctxLRU{m: map[int]*list.Element{}, lru: list.New(), entries: entries, fullInit: fullInit}
+	return &ctxLRU{m: map[int]*list.Element{}, lru: list.New(), entries: entries, fullInit: fullInit,
+		pinned: map[int]bool{}}
 }
 
 var ctxCache = newCtxLRU(kawpowCacheEntries, fullDatasetInitSize)
@@ -233,12 +243,39 @@ func (c *ctxLRU) insert(epoch int) *ctxEntry {
 	c.bytes += lightCacheBytes(epoch)
 	for c.lru.Len() > 1 && (c.lru.Len() > c.entries || c.bytes > ctxCacheMaxBytes) {
 		old := c.lru.Back()
+		for old != nil && (old == c.m[epoch] || c.pinned[old.Value.(*ctxEntry).epoch]) {
+			old = old.Prev() // keep the new entry and the pinned ones
+		}
+		if old == nil {
+			break
+		}
 		c.lru.Remove(old)
 		oe := old.Value.(*ctxEntry).epoch
 		delete(c.m, oe)
 		c.bytes -= lightCacheBytes(oe)
 	}
 	return e
+}
+
+// resident reports whether the context of epoch is built and kept (no build, no LRU change).
+func (c *ctxLRU) resident(epoch int) bool {
+	c.Lock()
+	defer c.Unlock()
+	el, ok := c.m[epoch]
+	return ok && el.Value.(*ctxEntry).built.Load()
+}
+
+// pin replaces the pinned set (at most maxPinnedEpochs, the first ones win).
+func (c *ctxLRU) pin(epochs []int) {
+	c.Lock()
+	defer c.Unlock()
+	c.pinned = map[int]bool{}
+	for _, e := range epochs {
+		if len(c.pinned) >= maxPinnedEpochs {
+			break
+		}
+		c.pinned[e] = true
+	}
 }
 
 // get returns the (cached) context of epoch; concurrent callers for the same epoch share a single build.
@@ -252,7 +289,11 @@ func (c *ctxLRU) get(epoch int) *epochContext {
 		e = c.insert(epoch)
 	}
 	c.Unlock()
-	e.once.Do(func() { e.ctx = newEpochContextInit(c.fullInit, epoch) })
+	e.once.Do(func() {
+		e.ctx = newEpochContextInit(c.fullInit, epoch)
+		e.built.Store(true)
+		c.builds.Add(1)
+	})
 	return e.ctx
 }
 

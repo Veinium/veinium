@@ -585,7 +585,8 @@ func getMiningInfo(s *Server, ps []json.RawMessage) (any, error) {
 		"devfund":      devFundInfo(s.b.Params, tip.Height+1),
 		"warnings":     "",
 		// RandomX seed-cache DoS policy counters (monitoring: alert when cachebuilds grows by more than 3/hour).
-		"randomx": c.RandomXStats(),
+		"randomx":    c.RandomXStats(),
+		"lightcache": c.LightStats(),
 	}, nil
 }
 

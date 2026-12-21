@@ -112,7 +112,10 @@ type Chain struct {
 	listeners []Listener
 	pending   []event
 
-	rx rxPolicy // RandomX seed-cache DoS policy (randomx_policy.go)
+	rx rxPolicy    // RandomX seed-cache DoS policy (randomx_policy.go)
+	lp lightPolicy // KAWPOW/FiroPoW light-cache DoS policy (lightctx_policy.go)
+	// lightPinsDirty: a kawpow/firopow block was connected; maybeSnapshot refreshes the pinned epochs.
+	lightPinsDirty bool
 
 	sinceSnap int
 	lastSnap  time.Time
@@ -141,7 +144,7 @@ func OpenWithOptions(dir string, p *consensus.Params, logger *log.Logger, opt Op
 	c := &Chain{
 		p: p, dir: dir, st: st, utxo: store.NewUtxoSet(), cc: consensus.NewChain(p), registry: consensus.NewRegistry(),
 		orphans: map[types.Hash]*types.Block{}, orphPrev: map[types.Hash][]types.Hash{}, orphSize: map[types.Hash]int{}, opt: opt,
-		Now: func() int64 { return time.Now().Unix() }, Log: logger, lastSnap: time.Now(),
+		Now: func() int64 { return time.Now().Unix() }, Log: logger, lastSnap: time.Now(), lp: newLightPolicy(),
 	}
 	if !opt.NoTxIndex {
 		if c.txidx, err = store.OpenTxIndex(dir); err != nil {
@@ -365,6 +368,9 @@ func (c *Chain) apply(disc, conn []*consensus.BlockIndex) (*consensus.BlockIndex
 			return idx, err
 		}
 		c.pending = append(c.pending, event{connect: true, b: b, idx: idx})
+		if idx.Algo == types.AlgoKawPow || idx.Algo == types.AlgoFiroPow {
+			c.lightPinsDirty = true
+		}
 	}
 	return nil, nil
 }
@@ -512,11 +518,21 @@ func (c *Chain) ProcessBlock(b *types.Block) error {
 	if len(c.rx.deferred) > 0 {
 		c.retryDeferredLocked()
 	}
+	if len(c.lp.deferred) > 0 {
+		c.retryDeferredLightLocked()
+	}
 	c.maybeSnapshot()
 	evs := c.pending
 	c.pending = nil
 	c.mu.Unlock()
 	c.dispatch(evs)
+	// Light-cache builds requested under the lock run now, without it (lightctx_policy.go rule 3).
+	if e, served := c.runLightBuilds(b.Hash()); served {
+		err = e
+	}
+	if errors.Is(err, errLightBuild) {
+		err = ErrLightDeferred // the build kept being evicted: retried later, no ban
+	}
 	return err
 }
 
@@ -570,6 +586,9 @@ func (c *Chain) processBlock(b *types.Block) error {
 	// RandomX DoS policy (randomx_policy.go): decides whether verifying this block may build a seed cache.
 	built, err := c.randomXAdmit(b, prev, now)
 	if err != nil {
+		return err
+	}
+	if err := c.lightAdmit(b, prev, now); err != nil {
 		return err
 	}
 	idx, err := c.cc.AcceptHeader(b.Header, b.AuxPow, now)
@@ -723,7 +742,7 @@ func (c *Chain) processOrphans(parent types.Hash) {
 			}
 			if err := c.processBlock(ob); err == nil {
 				queue = append(queue, oh)
-			} else {
+			} else if !errors.Is(err, errLightBuild) && !errors.Is(err, ErrLightDeferred) {
 				c.Log.Printf("chain: orphan %s rejected: %v", oh, err)
 			}
 		}
@@ -733,6 +752,10 @@ func (c *Chain) processOrphans(parent types.Hash) {
 // ---- snapshots / shutdown
 
 func (c *Chain) maybeSnapshot() {
+	if c.lightPinsDirty {
+		c.lightPinsDirty = false
+		c.updateLightPins()
+	}
 	if c.sinceSnap == 0 || (c.sinceSnap < snapshotEvery && time.Since(c.lastSnap) < snapshotMaxAge) {
 		return
 	}

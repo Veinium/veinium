@@ -70,6 +70,9 @@ regression test is `node/p2p/inbound_slots_test.go`.
   listed the mempool as checked with no issue. That was wrong: a pool transaction spending a transaction that
   returned to the pool, or that could not return, was kept without a link to it. The pool now re-checks its
   transactions after each disconnected block.
+- **Almost-free fake KAWPOW blocks froze a node** (internal review, 2026-12-21). The epoch cache is now built
+  outside the chain lock, at a limited rate, and the epochs the main chain uses stay in memory
+  (`node/chain/lightctx_policy.go`).
 - **IPv6 bans covered one address** (internal review, 2026-12-21). A ban now covers the /64.
 - Accepted, low: a peer can send a block whose parent is unknown with a damaged body or proof. It waits in the
   bounded orphan pool, and a good copy that arrives before the parent is dropped as a duplicate. The damaged copy

@@ -205,16 +205,22 @@ func (c *Chain) randomXAdmit(b *types.Block, prev *consensus.BlockIndex, now int
 // drops expired ones. The p2p layer calls it periodically; ProcessBlock calls it too.
 func (c *Chain) RetryDeferredRandomX() {
 	c.mu.Lock()
-	if len(c.rx.deferred) == 0 {
+	if len(c.rx.deferred) == 0 && len(c.lp.deferred) == 0 {
 		c.mu.Unlock()
 		return
 	}
-	c.retryDeferredLocked()
+	if len(c.rx.deferred) > 0 {
+		c.retryDeferredLocked()
+	}
+	if len(c.lp.deferred) > 0 {
+		c.retryDeferredLightLocked() // kawpow/firopow light-cache deferrals (lightctx_policy.go)
+	}
 	c.maybeSnapshot()
 	evs := c.pending
 	c.pending = nil
 	c.mu.Unlock()
 	c.dispatch(evs)
+	c.runLightBuilds(types.Hash{})
 }
 
 func (c *Chain) retryDeferredLocked() {

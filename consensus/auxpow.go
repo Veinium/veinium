@@ -487,3 +487,24 @@ func ParentInfo(aux *types.AuxPow, algo int) (parentHash, parentPrev types.Hash,
 	}
 	return v.Info(algo, aux)
 }
+
+// LightPowParent returns the parent header of a kawpow/firopow AuxPoW block when everything cheaper than the light
+// cache passes: the AuxPoW link (commitment, merkle path) and the cheap final-hash stage of the parent PoW against
+// the Veinium target. ok is false for other algos and for blocks rejected before any light-cache work; the node's
+// DoS policy (node/chain/lightctx_policy.go) uses it to decide whether a cache build may be spent on the block.
+// It does no light-cache work.
+func LightPowParent(h *types.Header, aux *types.AuxPow, p *Params) (algo int, parent []byte, ok bool) {
+	algo = h.Algo()
+	if (algo != types.AlgoKawPow && algo != types.AlgoFiroPow) || !h.IsAuxPow() || aux == nil ||
+		len(aux.ParentHeader) != ParentHeaderLenKawPow {
+		return algo, nil, false
+	}
+	if CheckAuxPowLink(h, aux, p) != nil {
+		return algo, nil, false
+	}
+	target, err := targetForAlgo(h.Bits, algo, p)
+	if err != nil || !pow.CheapPowOK(algo, aux.ParentHeader, target) {
+		return algo, nil, false
+	}
+	return algo, aux.ParentHeader, true
+}

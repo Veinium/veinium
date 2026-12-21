@@ -16,6 +16,15 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
   from a proof. This replaces the far-epoch door of 1.0.0-testnet12, which never became active, and it also
   closes the lock-out reported by Mehmet for good. From block 5000 on the public testnet and from the first block
   on mainnet (`KawPowFreeEpochHeight`). Regression test: `TestAuxPowTwoProofsSameVerdict`.
+- **node: almost-free fake KawPoW blocks froze a node** (internal review, 2026-12-21). The first stage of the
+  KawPoW check uses a value the header supplies, so a made-up block passed it for about a thousandth of the real
+  work and then forced the node to build an epoch cache (11 s or more) while it held the chain lock. Fakes also
+  pushed out the caches the main chain uses. Now a cache is built outside the lock, one at a time and at a
+  limited rate (four at once, then one per minute for blocks extending the best chain; two, then one per ten
+  minutes elsewhere); blocks over the limit wait in a small queue; the epochs of the last 120 KawPoW and FiroPoW
+  blocks of the main chain stay in memory; and a block whose work fails after a build bans its sender for 24 h.
+  `getmininginfo` reports the counters under `lightcache`. Tests: `TestLightCacheFakeBlocks`,
+  `TestLightPinnedEpochsSurvive`.
 - **node: a bad second proof could make a node reject a valid block for good** (internal review, 2026-12-21).
   A node that already knew a block's header did not look at the merged-mining proof of a later copy before the
   full block checks. If that copy carried a proof with valid work but a parent timestamp outside the allowed

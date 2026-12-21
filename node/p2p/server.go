@@ -1669,7 +1669,7 @@ func (p *Peer) onBlock(b *types.Block) {
 	err := p.s.chain.ProcessBlock(b)
 	switch {
 	case err == nil:
-	case errors.Is(err, chain.ErrDuplicate), errors.Is(err, chain.ErrRandomXDeferred):
+	case errors.Is(err, chain.ErrDuplicate), errors.Is(err, chain.ErrRandomXDeferred), errors.Is(err, chain.ErrLightDeferred):
 	case errors.Is(err, chain.ErrOrphan):
 		p.mu.Lock()
 		p.lastLocator = types.Hash{}
