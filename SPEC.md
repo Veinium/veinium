@@ -294,6 +294,12 @@ FinalityPerFamily (2) blocks from each of at least FinalityFamilies (2) distinct
 ASIC, GPU, CPU; only algos enabled at the tip count).
 A node never reorganizes away a final block (local, checkpoint-like). Exposed by RPC `getfinality`.
 
+Finality is local to each node. It protects a synced node against a deep reorg, but it is not agreement between
+nodes: if someone published a heavier branch that forks below blocks the synced nodes hold as final, they would
+refuse it while a node syncing for the first time would follow the heavier branch. Producing such a branch needs
+more accumulated weight than the honest chain over the whole fork (§5: weight is geometric over the algorithms,
+so one algorithm alone cannot provide it).
+
 ## 8. Parent-chain registry (anti-51 % observation mode)
 
 Every AuxPoW block records (ParentChainTag, parent header hash, parent prevhash, parent height if known

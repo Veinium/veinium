@@ -64,6 +64,16 @@ regression test is `node/p2p/inbound_slots_test.go`.
 - **Two valid AuxPoW proofs for one block could split the chain** (internal review, 2026-12-21). The block hash
   does not cover the AuxPoW, and the KAWPOW epoch rule read parent heights recorded from earlier proofs. The rule
   is gone: the parent epoch is free up to the maximum (SPEC §3.1 rule 6).
+- **A bad second proof could make a node reject a valid block for good** (internal review, 2026-12-21). Same
+  cause. A proof that fails a contextual rule now gets its sender banned and never marks the block invalid.
+- **After a reorg, blocks built from the mempool could be invalid** (internal review, 2026-12-21). This review
+  listed the mempool as checked with no issue. That was wrong: a pool transaction spending a transaction that
+  returned to the pool, or that could not return, was kept without a link to it. The pool now re-checks its
+  transactions after each disconnected block.
+- **IPv6 bans covered one address** (internal review, 2026-12-21). A ban now covers the /64.
+- Accepted, low: a peer can send a block whose parent is unknown with a damaged body or proof. It waits in the
+  bounded orphan pool, and a good copy that arrives before the parent is dropped as a duplicate. The damaged copy
+  fails when the parent arrives and the node asks for the block again, so the cost is one extra download.
 - The fixes of 2026-12-20 (1.0.0-testnet10 and 1.0.0-testnet11) are listed in [CHANGELOG.md](../CHANGELOG.md).
   They include the FiroPoW and RandomX parent epoch rules, which are no longer "not covered".
 
