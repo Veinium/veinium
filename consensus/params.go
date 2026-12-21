@@ -88,6 +88,10 @@ type Params struct {
 	// together. Below it (live testnet3 history only) the single-window rule applies. 0 = from genesis.
 	KawPowMultiParentHeight int64
 
+	// KawPowEpochDoorHeight is the first height at which the far-epoch door of the multi-parent kawpow rule applies
+	// (KawPowFarEpochInterval). 0 = from genesis (mainnet, regtest).
+	KawPowEpochDoorHeight int64
+
 	// FiroPowMinParentHeight (0 = no rule, regtest): a firopow parent must declare a Firo height >= this value, from
 	// Veinium height FiroPowMinParentFrom. Mainnet and testnet use pow.FiroPowTerminalHeight: Firo verifies every
 	// block from that height with one fixed epoch (650), which is where the real Firo chain is for good. Without
@@ -299,6 +303,7 @@ func TestNetParams() *Params {
 	p.FiroPowMinParentFrom = TestNetCoinbaseNoAuxMagicHeight // same upgrade deadline
 	p.MaxTxSizeHeight = TestNetCoinbaseNoAuxMagicHeight
 	p.RandomXFreeKeyHeight = TestNetCoinbaseNoAuxMagicHeight
+	p.KawPowEpochDoorHeight = TestNetCoinbaseNoAuxMagicHeight
 	p.Genesis = genesisFor(p, &testGenesis)
 	p.GenesisHash = p.Genesis.Hash()
 	return p

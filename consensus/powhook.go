@@ -20,7 +20,17 @@ const MaxKawPowEpochDelta = 2
 // parent coin, if fewer than MaxKawPowParentEpochs distinct recent epochs exist. This bounds the light caches a
 // node needs at once (pow keeps the same number of contexts), while the cheap final-hash check in pow.Verify still
 // runs before any cache is built.
+//
+// The far-epoch door (from Params.KawPowEpochDoorHeight): when MaxKawPowParentEpochs distinct recent epochs exist,
+// a parent whose epoch is near none of them is still accepted if no kawpow aux block within the last
+// KawPowFarEpochInterval heights of the branch introduced a far epoch (an epoch near none of the recent epochs
+// before it). Without the door, eight blocks with made-up parent heights filled the recent set and real parents
+// (Ravencoin epoch ~623) could never enter again, because only blocks near the made-up epochs could extend the
+// kawpow history (reported by Mehmet, 2026-12-21). With it a far epoch can always enter at least once per
+// interval, and once a real coin's epoch is recorded its miners keep it recent by mining. The cost stays bounded:
+// at most one extra light cache per interval.
 const (
-	KawPowEpochLookback   = 120
-	MaxKawPowParentEpochs = 8
+	KawPowEpochLookback    = 120
+	MaxKawPowParentEpochs  = 8
+	KawPowFarEpochInterval = 120 // heights (2 h at the 60 s target spacing)
 )

@@ -4,6 +4,28 @@ All notable changes to Veinium (vein-core). Versions follow [Semantic Versioning
 builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were reconstructed from the git history
 (those builds were not tagged).
 
+## [1.0.0-testnet12] - 2026-12-21
+
+Security release. **Every public testnet node must upgrade before block 5000**, including nodes already on
+1.0.0-testnet10 or 1.0.0-testnet11: the KawPoW change below starts at that height, with the four earlier rules. A
+node left on an older release can split from the network there.
+
+### Security
+- **consensus: eight blocks could shut real Ravencoin miners out of KawPoW merged mining for good** (reported by
+  Mehmet, 2026-12-21). A KawPoW parent is accepted if its epoch is within 2 of an epoch used by the last 120
+  KawPoW merged-mined blocks, or while fewer than 8 distinct epochs are in use. Nothing ties those epochs to a
+  real chain. A miner could find eight KawPoW blocks with made-up parent heights at eight epochs far from every
+  real coin. Real parents (Ravencoin is at epoch 623) were then refused, and they stayed refused, because only
+  blocks near the made-up epochs could extend the KawPoW history. Now, when eight epochs are in use, a parent at a
+  far epoch is still accepted if no KawPoW block in the last 120 heights brought in a far epoch. A far epoch
+  can therefore enter at least once every two hours. To keep real miners out, an attacker would have to find the
+  first KawPoW block of every such opening before they do; once a real coin's epoch is recorded, its miners keep
+  it valid by finding blocks. Nodes build at most one extra light cache per 120 heights. New rule from block 5000
+  on the public testnet and from the first block on mainnet (`KawPowEpochDoorHeight`). No existing block is
+  affected: the change only accepts more parents than before, and only from that height.
+- The same report covered FiroPoW and RandomX parents. Both were already closed: FiroPoW parents must sit at
+  Firo's terminal epoch (1.0.0-testnet10) and the RandomX seed key is free (1.0.0-testnet11).
+
 ## [1.0.0-testnet11] - 2026-12-20
 
 Security release. **Every public testnet node must upgrade before block 5000**, including nodes already on

@@ -297,6 +297,87 @@ func TestKawPowMultiParentEpochs(t *testing.T) {
 	check(623, true, "unknown parent height skipped")
 }
 
+// TestKawPowFarEpochDoor: eight made-up parent epochs must not shut real parents out for good (reported by Mehmet,
+// 2026-12-21). A far epoch enters once no far epoch was introduced within the last KawPowFarEpochInterval heights.
+func TestKawPowFarEpochDoor(t *testing.T) {
+	p := RegTestParams()
+	g := NewBlockIndex(p.Genesis.Header, nil)
+	h := auxHeader(types.AlgoKawPow, p.PowLimitBits[2])
+	mk := func(epoch int) *types.AuxPow {
+		s := defaultAux()
+		s.parentHeight = uint32(epoch*KawPowEpochLength + 1)
+		return buildAux(t, &h, p.PowLimit[2], s)
+	}
+	tip := g
+	add := func(epoch int) {
+		kh := h
+		kh.PrevBlock = tip.Hash
+		kh.Time = uint32(tip.Height + 1)
+		k := NewBlockIndex(kh, tip)
+		k.ParentHeight = int64(epoch*KawPowEpochLength + 1)
+		tip = k
+	}
+	filler := func(n int) { // blocks of another algo
+		for i := 0; i < n; i++ {
+			tip = NewBlockIndex(types.Header{Version: 1, PrevBlock: tip.Hash, Time: uint32(tip.Height + 1)}, tip)
+		}
+	}
+	old := TestNetParams() // multi-parent rule without the door below KawPowEpochDoorHeight
+	if old.KawPowEpochDoorHeight <= old.KawPowMultiParentHeight {
+		t.Fatal("testnet door height")
+	}
+	check := func(pp *Params, epoch int, ok bool, what string) {
+		t.Helper()
+		err := CheckAuxContextual(&h, mk(epoch), tip, pp)
+		if (err == nil) != ok {
+			t.Fatalf("%s: epoch %d at height %d: err=%v want ok=%v", what, epoch, tip.Height+1, err, ok)
+		}
+		if !ok && !errors.Is(err, ErrAuxKawPowEpoch) {
+			t.Fatalf("%s: wrong error %v", what, err)
+		}
+	}
+	filler(int(old.KawPowMultiParentHeight)) // so that the old testnet rule is the multi-parent one
+	// The attacker fills the eight epochs, one filler block between them.
+	for _, e := range []int{0, 10, 20, 30, 40, 50, 60, 70} {
+		check(nil, e, true, "attacker epoch")
+		add(e)
+		filler(1)
+	}
+	lastIntro := tip.Height - 1
+	check(nil, 623, false, "door closed right after the last far epoch")
+	check(old, 623, false, "old rule")
+	check(nil, 70, true, "attacker epoch still fine")
+	// The attacker keeps mining near his own epochs: that does not keep the door shut.
+	for tip.Height+1 < lastIntro+KawPowFarEpochInterval {
+		check(nil, 623, false, "door still closed")
+		add(71)
+		filler(1)
+	}
+	for tip.Height+1 < lastIntro+KawPowFarEpochInterval {
+		filler(1)
+	}
+	if tip.Height+1 != lastIntro+KawPowFarEpochInterval {
+		t.Fatalf("height %d", tip.Height+1)
+	}
+	check(nil, 623, true, "door open after the interval")
+	check(old, 623, false, "old rule: locked out for good")
+	add(623) // the real parent enters
+	filler(1)
+	check(nil, 624, true, "real coin advances")
+	check(nil, 900, false, "one far epoch per interval")
+	check(nil, 70, true, "older epochs stay valid")
+	// Real miners keep their epoch recent by mining; the attacker cannot bring a ninth epoch before the interval.
+	for i := 0; i < 40; i++ {
+		add(623)
+		filler(1)
+		check(nil, 623, true, "real coin stays")
+	}
+	check(nil, 900, false, "still inside the interval")
+	filler(KawPowFarEpochInterval)
+	check(nil, 900, true, "next far epoch after the interval")
+	check(nil, 623, true, "real coin still recent")
+}
+
 func TestParentInfo(t *testing.T) {
 	p := RegTestParams()
 	for _, algo := range []int{types.AlgoSHA256D, types.AlgoScrypt, types.AlgoKawPow} {

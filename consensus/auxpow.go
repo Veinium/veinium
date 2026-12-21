@@ -401,7 +401,7 @@ func KawPowParentEpoch(aux *types.AuxPow) int {
 }
 
 // CheckAuxContextual applies the context-dependent AuxPoW rules. kawpow: from p.KawPowMultiParentHeight the
-// multi-parent epoch rule (kawpowMultiParentEpochOK); below it the parent epoch must be within ±MaxKawPowEpochDelta
+// multi-parent epoch rule (kawpowMultiParentEpochOK, with the far-epoch door from p.KawPowEpochDoorHeight); below it the parent epoch must be within ±MaxKawPowEpochDelta
 // of the epoch of the last kawpow parent recorded on prev's chain (no bound for the first kawpow aux block). Must
 // run BEFORE the PoW check (Chain.AcceptHeader does) so an out-of-window epoch never forces a light-cache build.
 // p == nil means "current rules" (multi-parent).
@@ -429,7 +429,8 @@ func CheckAuxContextual(h *types.Header, aux *types.AuxPow, prev *BlockIndex, p 
 		return ErrAuxKawPowEpoch
 	}
 	if p == nil || prev.Height+1 >= p.KawPowMultiParentHeight {
-		return kawpowMultiParentEpochOK(e, prev)
+		door := p == nil || prev.Height+1 >= p.KawPowEpochDoorHeight
+		return kawpowMultiParentEpochOK(e, prev, door)
 	}
 	for x := prev.LastOfAlgo(types.AlgoKawPow); x != nil; x = x.prevSameAlgo() {
 		if !x.HasAuxPow || x.ParentHeight < 0 {
@@ -445,26 +446,55 @@ func CheckAuxContextual(h *types.Header, aux *types.AuxPow, prev *BlockIndex, p 
 }
 
 // kawpowMultiParentEpochOK: the multi-parent kawpow epoch rule (see KawPowEpochLookback). The first kawpow aux
-// block of a branch is free (any epoch <= pow.KawPowMaxEpoch, checked by the caller).
-func kawpowMultiParentEpochOK(e int, prev *BlockIndex) error {
+// block of a branch is free (any epoch <= pow.KawPowMaxEpoch, checked by the caller). door enables the far-epoch
+// door (KawPowFarEpochInterval).
+func kawpowMultiParentEpochOK(e int, prev *BlockIndex, door bool) error {
+	near, distinct := kawpowNearRecent(e, prev.LastOfAlgo(types.AlgoKawPow))
+	if near || distinct < MaxKawPowParentEpochs {
+		return nil
+	}
+	if door && kawpowFarEpochDoorOpen(prev) {
+		return nil
+	}
+	return fmt.Errorf("%w: epoch %d is not near any of the %d recent kawpow parent epochs (max %d)",
+		ErrAuxKawPowEpoch, e, distinct, MaxKawPowParentEpochs)
+}
+
+// kawpowNearRecent walks the last KawPowEpochLookback kawpow aux blocks starting at from (a kawpow index entry or
+// nil). near: e is within ±MaxKawPowEpochDelta of one of their parent epochs; distinct: the number of distinct
+// parent epochs seen (only complete when near is false).
+func kawpowNearRecent(e int, from *BlockIndex) (near bool, distinct int) {
 	recent := make(map[int]struct{}, MaxKawPowParentEpochs)
 	n := 0
-	for x := prev.LastOfAlgo(types.AlgoKawPow); x != nil && n < KawPowEpochLookback; x = x.prevSameAlgo() {
+	for x := from; x != nil && n < KawPowEpochLookback; x = x.prevSameAlgo() {
 		if !x.HasAuxPow || x.ParentHeight < 0 {
 			continue
 		}
 		n++
 		r := int(x.ParentHeight / KawPowEpochLength)
 		if d := e - r; d <= MaxKawPowEpochDelta && d >= -MaxKawPowEpochDelta {
-			return nil
+			return true, len(recent)
 		}
 		recent[r] = struct{}{}
 	}
-	if len(recent) < MaxKawPowParentEpochs {
-		return nil
+	return false, len(recent)
+}
+
+// kawpowFarEpochDoorOpen reports whether a block on top of prev may bring a far epoch through the door: no kawpow
+// aux block within the last KawPowFarEpochInterval heights of the branch (heights > prev.Height+1-interval)
+// introduced a far epoch, i.e. had a parent epoch that was not within ±MaxKawPowEpochDelta of any parent epoch of
+// the KawPowEpochLookback kawpow aux blocks before it.
+func kawpowFarEpochDoorOpen(prev *BlockIndex) bool {
+	floor := prev.Height + 1 - KawPowFarEpochInterval
+	for x := prev.LastOfAlgo(types.AlgoKawPow); x != nil && x.Height > floor; x = x.prevSameAlgo() {
+		if !x.HasAuxPow || x.ParentHeight < 0 {
+			continue
+		}
+		if near, _ := kawpowNearRecent(int(x.ParentHeight/KawPowEpochLength), x.prevSameAlgo()); !near {
+			return false
+		}
 	}
-	return fmt.Errorf("%w: epoch %d is not near any of the %d recent kawpow parent epochs (max %d)",
-		ErrAuxKawPowEpoch, e, len(recent), MaxKawPowParentEpochs)
+	return true
 }
 
 // ParentInfo extracts registry data from an AuxPoW (SPEC §8): the parent block identity, the parent prev hash, and

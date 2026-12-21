@@ -97,7 +97,13 @@ Validation of an AuxPoW block B (algo a):
    parent epochs of the last 120 (`KawPowEpochLookback`) kawpow aux blocks of the branch; a parent is valid if its
    epoch is within ±2 (`MaxKawPowEpochDelta`) of a recent epoch (a parent coin advancing), or, as a new parent coin,
    if fewer than 8 (`MaxKawPowParentEpochs`) distinct recent epochs exist. The first kawpow aux block of a branch
-   may use any epoch. Nodes keep 8 KAWPOW light caches (LRU). Mainnet and regtest apply it from genesis; testnet3
+   may use any epoch. *Far-epoch door*: when 8 distinct recent epochs exist, a parent near none of them is still
+   valid if no kawpow aux block within the last 120 heights of the branch (`KawPowFarEpochInterval`, heights above
+   the new block's height minus 120) introduced a far epoch, i.e. had an epoch that was not within ±2 of any epoch
+   of the 120 kawpow aux blocks before it. So eight made-up epochs cannot shut a real parent coin out: a far epoch
+   can enter at least once per 120 heights, and a coin whose epoch is recorded stays valid while its miners find
+   blocks. The door applies from genesis on mainnet and regtest, from height 5000 on the public testnet
+   (`KawPowEpochDoorHeight`). Nodes keep 8 KAWPOW light caches (LRU). Mainnet and regtest apply it from genesis; testnet3
    from height 3300 (`TestNetKawPowMultiParentHeight`); below it testnet3 used the single-window rule (±2 of the
    last recorded kawpow parent), which refused a real Ravencoin parent after the heartbeat's epoch-1 parents.
 
