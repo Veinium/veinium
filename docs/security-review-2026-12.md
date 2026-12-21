@@ -28,7 +28,7 @@ GitHub Actions are pinned by commit hash, and the `main` branch refuses force pu
 | UTXO connection and reorgs | `node/chain/chain.go` | No issue found. The checks cover in-block double spends, coinbase maturity and fee accounting, and blocks that fail validation are invalidated. |
 | Emission, auto-balancing and launch envelope | `consensus/reward.go` | No issue found. The envelope uses the parent's time, and the future-time limit is 120 s, so a time-warp gains at most about 2 blocks of envelope. |
 | 3 % development fund | `consensus/devfund.go` | No issue found. The output is mandatory, and the mainnet node refuses to start while the address is unset. |
-| Merged-mining verification | `consensus/auxpow.go` | No issue found. It requires exactly one commitment and coinbase index 0, bounds branch lengths, checks the deterministic chain slot and the KAWPOW nonce/epoch rules, and runs the parent PoW check last. |
+| Merged-mining verification | `consensus/auxpow.go` | No issue found. It requires exactly one commitment and coinbase index 0, bounds branch lengths, checks the deterministic chain slot and the KAWPOW nonce/epoch rules, and runs the parent PoW check last. **Corrected on 2026-12-21:** the KAWPOW epoch rule did have a flaw, see "Found after this review". |
 | Deserialization limits | `core/types/types.go` | No issue found. Counts and lengths are bounded before allocation. |
 | Mempool | `node/mempool/mempool.go` | No issue found. It has a minimum relay fee, a bounded size with eviction by feerate, and a bounded orphan pool with expiry. |
 | HTTP services | explorer, web wallet, RPC, desktop wallet UI | No issue found. Timeouts, header and body size limits, per-IP rate limits (explorer), loopback only with a session token and origin checks (wallet UI). |
@@ -55,8 +55,17 @@ regression test is `node/p2p/inbound_slots_test.go`.
   machine. The server listens on loopback only and requires the per-launch session token and a matching Origin, so the
   path is the user's own input by design.
 
+## Found after this review
+
+- **KAWPOW parent epochs could be captured** (reported by Mehmet on 2026-12-21, fixed in 1.0.0-testnet12). This
+  review listed the KAWPOW epoch rule as checked with no issue. That was wrong: eight blocks with made-up parent
+  heights could fill the eight recent epochs and shut real Ravencoin parents out for good. A far epoch can now
+  enter whenever no far epoch was added in the last 120 heights (SPEC §3.1 rule 6).
+- The fixes of 2026-12-20 (1.0.0-testnet10 and 1.0.0-testnet11) are listed in [CHANGELOG.md](../CHANGELOG.md).
+  They include the FiroPoW and RandomX parent epoch rules, which are no longer "not covered".
+
 ## Not covered yet
 
-The remaining parent formats (Equihash/Zcash, RandomX/Monero, FiroPoW, Odocrypt) and the algorithms that activate at
+The remaining parent formats (Equihash/Zcash, Odocrypt, and the RandomX/Monero and FiroPoW proof formats beyond their epoch rules) and the algorithms that activate at
 testnet height 3000 will be reviewed when those algorithms are enabled on mainnet. The wallet key derivation (`hd/`) and
 its storage will also be reviewed before v1.0.0.
