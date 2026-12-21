@@ -228,7 +228,7 @@ func TestKawPowEpochWindow(t *testing.T) {
 		if (err == nil) != tc.ok {
 			t.Errorf("epoch %d: %v", tc.epoch, err)
 		}
-		// Multi-parent rule (current rules): a second parent coin far away is a new recent epoch, accepted.
+		// Current rules: the epoch is free.
 		if err := CheckAuxContextual(&h, mk(uint32(tc.epoch*KawPowEpochLength+1)), s, nil); err != nil {
 			t.Errorf("multi-parent epoch %d: %v", tc.epoch, err)
 		}
@@ -240,10 +240,12 @@ func TestKawPowEpochWindow(t *testing.T) {
 	}
 }
 
-// TestKawPowMultiParentEpochs: several KawPow parent coins at very different epochs merge-mine together; at most
+// TestKawPowMultiParentEpochs (retired rule, kept for the public testnet history): several KawPow parent coins at very different epochs merge-mine together; at most
 // MaxKawPowParentEpochs distinct recent epochs; recent = the last KawPowEpochLookback kawpow aux blocks.
 func TestKawPowMultiParentEpochs(t *testing.T) {
 	p := RegTestParams()
+	retired := RegTestParams() // the retired multi-parent rule (public testnet history only)
+	retired.KawPowFreeEpochHeight = 1 << 40
 	g := NewBlockIndex(p.Genesis.Header, nil)
 	h := auxHeader(types.AlgoKawPow, p.PowLimitBits[2])
 	mk := func(epoch int) *types.AuxPow {
@@ -262,7 +264,7 @@ func TestKawPowMultiParentEpochs(t *testing.T) {
 	}
 	check := func(epoch int, ok bool, what string) {
 		t.Helper()
-		err := CheckAuxContextual(&h, mk(epoch), tip, nil)
+		err := CheckAuxContextual(&h, mk(epoch), tip, retired)
 		if (err == nil) != ok {
 			t.Fatalf("%s: epoch %d: err=%v want ok=%v", what, epoch, err, ok)
 		}
@@ -297,9 +299,9 @@ func TestKawPowMultiParentEpochs(t *testing.T) {
 	check(623, true, "unknown parent height skipped")
 }
 
-// TestKawPowFarEpochDoor: eight made-up parent epochs must not shut real parents out for good (reported by Mehmet,
-// 2026-12-21). A far epoch enters once no far epoch was introduced within the last KawPowFarEpochInterval heights.
-func TestKawPowFarEpochDoor(t *testing.T) {
+// TestKawPowFreeEpoch: from KawPowFreeEpochHeight the kawpow parent epoch is free (any epoch up to the maximum),
+// whatever the kawpow history of the branch says; below it the public testnet keeps the retired multi-parent rule.
+func TestKawPowFreeEpoch(t *testing.T) {
 	p := RegTestParams()
 	g := NewBlockIndex(p.Genesis.Header, nil)
 	h := auxHeader(types.AlgoKawPow, p.PowLimitBits[2])
@@ -317,65 +319,44 @@ func TestKawPowFarEpochDoor(t *testing.T) {
 		k.ParentHeight = int64(epoch*KawPowEpochLength + 1)
 		tip = k
 	}
-	filler := func(n int) { // blocks of another algo
-		for i := 0; i < n; i++ {
-			tip = NewBlockIndex(types.Header{Version: 1, PrevBlock: tip.Hash, Time: uint32(tip.Height + 1)}, tip)
-		}
+	old := TestNetParams()
+	if old.KawPowFreeEpochHeight <= old.KawPowMultiParentHeight {
+		t.Fatal("testnet free-epoch height")
 	}
-	old := TestNetParams() // multi-parent rule without the door below KawPowEpochDoorHeight
-	if old.KawPowEpochDoorHeight <= old.KawPowMultiParentHeight {
-		t.Fatal("testnet door height")
+	if MainNetParams().KawPowFreeEpochHeight != 0 || p.KawPowFreeEpochHeight != 0 {
+		t.Fatal("mainnet and regtest: free from genesis")
 	}
-	check := func(pp *Params, epoch int, ok bool, what string) {
-		t.Helper()
-		err := CheckAuxContextual(&h, mk(epoch), tip, pp)
-		if (err == nil) != ok {
-			t.Fatalf("%s: epoch %d at height %d: err=%v want ok=%v", what, epoch, tip.Height+1, err, ok)
-		}
-		if !ok && !errors.Is(err, ErrAuxKawPowEpoch) {
-			t.Fatalf("%s: wrong error %v", what, err)
-		}
+	for tip.Height+1 < old.KawPowMultiParentHeight {
+		tip = NewBlockIndex(types.Header{Version: 1, PrevBlock: tip.Hash, Time: uint32(tip.Height + 1)}, tip)
 	}
-	filler(int(old.KawPowMultiParentHeight)) // so that the old testnet rule is the multi-parent one
-	// The attacker fills the eight epochs, one filler block between them.
+	// Eight made-up epochs (the lock-out reported by Mehmet).
 	for _, e := range []int{0, 10, 20, 30, 40, 50, 60, 70} {
-		check(nil, e, true, "attacker epoch")
 		add(e)
-		filler(1)
 	}
-	lastIntro := tip.Height - 1
-	check(nil, 623, false, "door closed right after the last far epoch")
-	check(old, 623, false, "old rule")
-	check(nil, 70, true, "attacker epoch still fine")
-	// The attacker keeps mining near his own epochs: that does not keep the door shut.
-	for tip.Height+1 < lastIntro+KawPowFarEpochInterval {
-		check(nil, 623, false, "door still closed")
-		add(71)
-		filler(1)
+	for _, pp := range []*Params{nil, p, MainNetParams()} {
+		for _, e := range []int{623, 0, 71, 900, pow.KawPowMaxEpoch} {
+			if err := CheckAuxContextual(&h, mk(e), tip, pp); err != nil {
+				t.Fatalf("free rule: epoch %d: %v", e, err)
+			}
+		}
+		if err := CheckAuxContextual(&h, mk(pow.KawPowMaxEpoch+1), tip, pp); !errors.Is(err, ErrAuxKawPowEpoch) {
+			t.Fatalf("above the maximum epoch: %v", err)
+		}
 	}
-	for tip.Height+1 < lastIntro+KawPowFarEpochInterval {
-		filler(1)
+	// Retired rule, public testnet below the free-epoch height: the real parent is locked out.
+	if err := CheckAuxContextual(&h, mk(623), tip, old); !errors.Is(err, ErrAuxKawPowEpoch) {
+		t.Fatalf("retired rule: %v", err)
 	}
-	if tip.Height+1 != lastIntro+KawPowFarEpochInterval {
-		t.Fatalf("height %d", tip.Height+1)
+	if err := CheckAuxContextual(&h, mk(71), tip, old); err != nil {
+		t.Fatalf("retired rule, near epoch: %v", err)
 	}
-	check(nil, 623, true, "door open after the interval")
-	check(old, 623, false, "old rule: locked out for good")
-	add(623) // the real parent enters
-	filler(1)
-	check(nil, 624, true, "real coin advances")
-	check(nil, 900, false, "one far epoch per interval")
-	check(nil, 70, true, "older epochs stay valid")
-	// Real miners keep their epoch recent by mining; the attacker cannot bring a ninth epoch before the interval.
-	for i := 0; i < 40; i++ {
-		add(623)
-		filler(1)
-		check(nil, 623, true, "real coin stays")
+	// Same history above the free-epoch height: accepted.
+	for tip.Height+1 < old.KawPowFreeEpochHeight {
+		tip = NewBlockIndex(types.Header{Version: 1, PrevBlock: tip.Hash, Time: uint32(tip.Height + 1)}, tip)
 	}
-	check(nil, 900, false, "still inside the interval")
-	filler(KawPowFarEpochInterval)
-	check(nil, 900, true, "next far epoch after the interval")
-	check(nil, 623, true, "real coin still recent")
+	if err := CheckAuxContextual(&h, mk(623), tip, old); err != nil {
+		t.Fatalf("testnet from the free-epoch height: %v", err)
+	}
 }
 
 func TestParentInfo(t *testing.T) {

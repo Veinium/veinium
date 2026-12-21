@@ -59,8 +59,11 @@ regression test is `node/p2p/inbound_slots_test.go`.
 
 - **KAWPOW parent epochs could be captured** (reported by Mehmet on 2026-12-21, fixed in 1.0.0-testnet12). This
   review listed the KAWPOW epoch rule as checked with no issue. That was wrong: eight blocks with made-up parent
-  heights could fill the eight recent epochs and shut real Ravencoin parents out for good. A far epoch can now
-  enter whenever no far epoch was added in the last 120 heights (SPEC §3.1 rule 6).
+  heights could fill the eight recent epochs and shut real Ravencoin parents out for good. 1.0.0-testnet12 added a far-epoch door; the
+  next release replaces it with a free epoch (next item).
+- **Two valid AuxPoW proofs for one block could split the chain** (internal review, 2026-12-21). The block hash
+  does not cover the AuxPoW, and the KAWPOW epoch rule read parent heights recorded from earlier proofs. The rule
+  is gone: the parent epoch is free up to the maximum (SPEC §3.1 rule 6).
 - The fixes of 2026-12-20 (1.0.0-testnet10 and 1.0.0-testnet11) are listed in [CHANGELOG.md](../CHANGELOG.md).
   They include the FiroPoW and RandomX parent epoch rules, which are no longer "not covered".
 

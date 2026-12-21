@@ -33,11 +33,19 @@ const (
 // 9,000,000 (~2034 at 1 block/min), light cache ~170 MB. Raise it in a future release if needed.
 var KawPowMaxEpoch = 1200
 
-// kawpowCacheEntries is the number of epoch light caches kept in memory (LRU). It matches
-// consensus.MaxKawPowParentEpochs (8): with several KawPow parent coins merge-mining at once (each at its own epoch),
-// a smaller LRU would rebuild a cache on almost every kawpow block during sync. Memory: ~16 MB + 128 KB per epoch
-// each (Ravencoin epoch 623: ~96 MB; the smaller KawPow coins: ~30-50 MB), built only for epochs actually seen.
+// kawpowCacheEntries is the number of epoch light caches kept in memory (LRU): with several KawPow parent coins
+// merge-mining at once (each at its own epoch), a smaller LRU would rebuild a cache on almost every kawpow block
+// during sync. Memory: ~16 MB + 128 KB per epoch each (Ravencoin epoch 623: ~96 MB; the smaller KawPow coins:
+// ~30-50 MB), built only for epochs actually seen.
 const kawpowCacheEntries = 8
+
+// ctxCacheMaxBytes bounds the light caches kept by one LRU (the most recent one always stays). The parent epoch is
+// not restricted by consensus, so eight caches at pow.KawPowMaxEpoch would hold 1.3 GB; eight real coins need
+// about 400 MB.
+const ctxCacheMaxBytes = 512 << 20
+
+// lightCacheBytes is the size of the light cache of epoch (before rounding down to a prime item count).
+func lightCacheBytes(epoch int) int { return lightCacheInitSize + epoch*lightCacheGrowth }
 
 func fnv1(u, v uint32) uint32  { return (u * fnvPrime) ^ v }
 func fnv1a(u, v uint32) uint32 { return (u ^ v) * fnvPrime }
@@ -208,6 +216,7 @@ type ctxLRU struct {
 	lru      *list.List
 	entries  int
 	fullInit int
+	bytes    int // sum of lightCacheBytes over the entries
 }
 
 func newCtxLRU(entries, fullInit int) *ctxLRU {
@@ -215,6 +224,22 @@ func newCtxLRU(entries, fullInit int) *ctxLRU {
 }
 
 var ctxCache = newCtxLRU(kawpowCacheEntries, fullDatasetInitSize)
+
+// insert adds an entry for epoch (not built yet) and evicts the least recently used ones beyond the entry count
+// or the byte budget; the new entry always stays. The caller holds the lock.
+func (c *ctxLRU) insert(epoch int) *ctxEntry {
+	e := &ctxEntry{epoch: epoch}
+	c.m[epoch] = c.lru.PushFront(e)
+	c.bytes += lightCacheBytes(epoch)
+	for c.lru.Len() > 1 && (c.lru.Len() > c.entries || c.bytes > ctxCacheMaxBytes) {
+		old := c.lru.Back()
+		c.lru.Remove(old)
+		oe := old.Value.(*ctxEntry).epoch
+		delete(c.m, oe)
+		c.bytes -= lightCacheBytes(oe)
+	}
+	return e
+}
 
 // get returns the (cached) context of epoch; concurrent callers for the same epoch share a single build.
 func (c *ctxLRU) get(epoch int) *epochContext {
@@ -224,13 +249,7 @@ func (c *ctxLRU) get(epoch int) *epochContext {
 		c.lru.MoveToFront(el)
 		e = el.Value.(*ctxEntry)
 	} else {
-		e = &ctxEntry{epoch: epoch}
-		c.m[epoch] = c.lru.PushFront(e)
-		for c.lru.Len() > c.entries {
-			old := c.lru.Back()
-			c.lru.Remove(old)
-			delete(c.m, old.Value.(*ctxEntry).epoch)
-		}
+		e = c.insert(epoch)
 	}
 	c.Unlock()
 	e.once.Do(func() { e.ctx = newEpochContextInit(c.fullInit, epoch) })

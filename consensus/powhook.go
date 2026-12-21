@@ -10,27 +10,15 @@ var powVerify = pow.Verify
 // KawPowEpochLength is the Ravencoin KAWPOW epoch length in blocks.
 const KawPowEpochLength = 7500
 
-// MaxKawPowEpochDelta bounds |epoch(new parent) - epoch(last kawpow parent on our chain)| (DoS: every new epoch
-// forces a light-cache build). The first kawpow aux blocks on a chain may use any epoch <= pow.KawPowMaxEpoch.
-const MaxKawPowEpochDelta = 2
-
-// Multi-parent kawpow epoch rule (from Params.KawPowMultiParentHeight, SPEC §3.3). The epochs of the kawpow parents
-// among the last KawPowEpochLookback kawpow aux blocks of the branch are the "recent epochs". A new parent is
-// accepted if its epoch is within ±MaxKawPowEpochDelta of a recent epoch (a parent coin advancing), or, as a new
-// parent coin, if fewer than MaxKawPowParentEpochs distinct recent epochs exist. This bounds the light caches a
-// node needs at once (pow keeps the same number of contexts), while the cheap final-hash check in pow.Verify still
-// runs before any cache is built.
-//
-// The far-epoch door (from Params.KawPowEpochDoorHeight): when MaxKawPowParentEpochs distinct recent epochs exist,
-// a parent whose epoch is near none of them is still accepted if no kawpow aux block within the last
-// KawPowFarEpochInterval heights of the branch introduced a far epoch (an epoch near none of the recent epochs
-// before it). Without the door, eight blocks with made-up parent heights filled the recent set and real parents
-// (Ravencoin epoch ~623) could never enter again, because only blocks near the made-up epochs could extend the
-// kawpow history (reported by Mehmet, 2026-12-21). With it a far epoch can always enter at least once per
-// interval, and once a real coin's epoch is recorded its miners keep it recent by mining. The cost stays bounded:
-// at most one extra light cache per interval.
+// Retired kawpow parent-epoch rules (public testnet history below Params.KawPowFreeEpochHeight; mainnet never used
+// them). They compared a new parent's epoch with the parent epochs recorded from earlier kawpow aux blocks:
+// single window = within ±MaxKawPowEpochDelta of the last one; multi-parent (from Params.KawPowMultiParentHeight) =
+// within ±MaxKawPowEpochDelta of any epoch among the last KawPowEpochLookback kawpow aux blocks, or fewer than
+// MaxKawPowParentEpochs distinct epochs there. Two flaws retired them (2026-12-21): eight made-up epochs shut real
+// parents out for good (reported by Mehmet), and, because the block hash does not cover the AuxPoW, two valid
+// proofs for one block recorded two different epochs on two nodes, which then disagreed on later blocks.
 const (
-	KawPowEpochLookback    = 120
-	MaxKawPowParentEpochs  = 8
-	KawPowFarEpochInterval = 120 // heights (2 h at the 60 s target spacing)
+	MaxKawPowEpochDelta   = 2
+	KawPowEpochLookback   = 120
+	MaxKawPowParentEpochs = 8
 )

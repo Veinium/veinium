@@ -4,6 +4,21 @@ All notable changes to Veinium (vein-core). Versions follow [Semantic Versioning
 builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were reconstructed from the git history
 (those builds were not tagged).
 
+## [Unreleased]
+
+### Security
+- **consensus: two valid merged-mining proofs for one KawPoW block could split the chain** (internal review,
+  2026-12-21). The block hash does not cover the AuxPoW. A miner who found two parent blocks for the same Veinium
+  block, at two different parent heights, could give one proof to some nodes and the other to the rest. Both
+  groups accepted the block, but they recorded different parent epochs, and the KawPoW epoch rule read those
+  records: a later block was then valid for one group and invalid for the other. The cost was one extra block of
+  work. Now the KawPoW parent epoch is free up to the maximum (1200), so no consensus rule reads data recorded
+  from a proof. This replaces the far-epoch door of 1.0.0-testnet12, which never became active, and it also
+  closes the lock-out reported by Mehmet for good. From block 5000 on the public testnet and from the first block
+  on mainnet (`KawPowFreeEpochHeight`). Regression test: `TestAuxPowTwoProofsSameVerdict`.
+- pow: the KawPoW light caches kept in memory are limited to 512 MiB in total (eight caches at the maximum epoch
+  would have held 1.3 GB).
+
 ## [1.0.0-testnet12] - 2026-12-21
 
 Security release. **Every public testnet node must upgrade before block 5000**, including nodes already on
