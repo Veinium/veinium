@@ -4,6 +4,12 @@ All notable changes to Veinium (vein-core). Versions follow [Semantic Versioning
 builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were reconstructed from the git history
 (those builds were not tagged).
 
+## [Unreleased]
+
+### Changed
+- wallet: a payment that would need more inputs than fit in one transaction (100,000 bytes) is refused with a
+  clear message asking to send it in several transactions, instead of "transaction rejected: tx-size".
+
 ## [1.0.0-testnet13] - 2026-12-21
 
 ### Security

@@ -54,6 +54,7 @@ var (
 
 var (
 	ErrInsufficientFunds = errors.New("insufficient funds")
+	ErrTxTooLarge        = errors.New("transaction too large")
 	ErrLocked            = errors.New("wallet is locked: unlock it with walletpassphrase first")
 	ErrNotEncrypted      = errors.New("wallet is not encrypted")
 	ErrAlreadyEncrypted  = errors.New("wallet is already encrypted")
@@ -828,6 +829,10 @@ func (w *Wallet) CreateSendMany(pays []Payment) (*types.Tx, int64, error) {
 	}
 	if total < amount+fee {
 		return nil, 0, ErrInsufficientFunds
+	}
+	if size := txOverhead + len(sel)*inputSize + (len(outs)+1)*outputSize; size > consensus.MaxTxSize {
+		return nil, 0, fmt.Errorf("%w: this amount needs %d inputs (about %d bytes, max %d); send it in several smaller transactions",
+			ErrTxTooLarge, len(sel), size, consensus.MaxTxSize)
 	}
 	tx := &types.Tx{Version: 1}
 	for _, u := range sel {
