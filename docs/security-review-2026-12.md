@@ -74,6 +74,11 @@ regression test is `node/p2p/inbound_slots_test.go`.
   outside the chain lock, at a limited rate, and the epochs the main chain uses stay in memory
   (`node/chain/lightctx_policy.go`).
 - **IPv6 bans covered one address** (internal review, 2026-12-21). A ban now covers the /64.
+- **A block could become final before it was fully checked** (reported by Mehmet on 2026-12-21, fixed in
+  1.0.0-testnet15). This review listed block connection as checked with no issue. That was wrong: finality was
+  computed from connected headers, before the UTXO checks of a branch activated in one step. A side branch whose
+  first block overpaid its miner became final, could not be invalidated, and the node refused honest blocks until
+  a restart. Finality now advances only once every block of the chosen branch has passed all checks.
 - Accepted, low: a peer can send a block whose parent is unknown with a damaged body or proof. It waits in the
   bounded orphan pool, and a good copy that arrives before the parent is dropped as a duplicate. The damaged copy
   fails when the parent arrives and the node asks for the block again, so the cost is one extra download.

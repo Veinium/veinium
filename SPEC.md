@@ -293,6 +293,8 @@ A block at depth >= FinalityDepth (10) is FINAL when the blocks built on top of 
 FinalityPerFamily (2) blocks from each of at least FinalityFamilies (2) distinct hardware families (§1:
 ASIC, GPU, CPU; only algos enabled at the tip count).
 A node never reorganizes away a final block (local, checkpoint-like). Exposed by RPC `getfinality`.
+A node counts a block as final only once every block of its active chain up to the tip has passed all of its
+checks, including the UTXO checks: a block connected but not yet validated never makes anything final.
 
 Finality is local to each node. It protects a synced node against a deep reorg, but it is not agreement between
 nodes: if someone published a heavier branch that forks below blocks the synced nodes hold as final, they would

@@ -4,6 +4,26 @@ All notable changes to Veinium (vein-core). Versions follow [Semantic Versioning
 builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were reconstructed from the git history
 (those builds were not tagged).
 
+## [1.0.0-testnet15] - 2026-12-21
+
+### Security
+- **node: a block could become final before it was fully checked, which stopped the node** (reported by Mehmet,
+  2026-12-21). Finality was computed from the chain of connected headers, before the node had validated the
+  newly connected blocks against its UTXO set. An attacker could send ten blocks of a side branch, the first of
+  which paid its miner too much, and then an eleventh that made the branch the heaviest. The node switched to
+  the branch in one step, the first block became final at depth ten, and only then did the node find it
+  invalid. A final block cannot be invalidated, so the node stayed at the fork point and refused every honest
+  block until it was restarted. Nodes that had seen the bad block one at a time rejected it normally, so
+  running nodes could disagree. No invalid coin was ever applied to the UTXO set. Now finality only advances
+  once every block of the chosen branch has passed all checks. This is node behaviour, not a consensus rule:
+  there is no activation height, and every node should upgrade. Regression test:
+  `TestFinalityWaitsForUTXOValidation`.
+
+### Changed
+- consensus: the best-chain selection never dereferences a missing fork point (hardening, cannot happen today).
+- tests: an adversarial multi-node test (reorg storm with invalid and damaged blocks from a hostile peer), chain
+  sync queries, and a property test of the difficulty adjustment.
+
 ## [1.0.0-testnet14] - 2026-12-21
 
 ### Security
