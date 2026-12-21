@@ -19,6 +19,16 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
   Tests: `TestBansOfAnotherReleaseAreDropped`, `TestWarningsShowAStalledNode`,
   `TestParseArgsUnreadableDefaultConf`.
 
+- **wallet: a passphrase change whose save failed reported success** (private report, 2026-12-17). The old
+  passphrase stayed in force while the user was told the new one was active. The save error is now returned.
+  Regression test: `TestChangePassphraseReportsAFailedSave`.
+- **wallet: restoring an older backup could hide coins** (same report). An unencrypted wallet now watches 100 keys
+  past the last one recorded in the file. Regression test: `TestRestoredBackupWatchesLaterKeys`.
+- **node: a disk error while applying a block marked the block invalid** (same report). A failed block read or undo
+  write now returns `ErrStorage`; the block is never marked invalid.
+- **rpc: `encryptwallet` said "a new seed sealed"** (same report). The seed is not replaced: the message now says
+  so and tells the user to delete earlier unencrypted copies or move the coins to a new wallet.
+
 ### Changed
 - README: table of the minimum release for each rule change on the public testnet.
 

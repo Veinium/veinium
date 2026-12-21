@@ -41,6 +41,10 @@ func (e *RuleError) Unwrap() error { return e.Err }
 func ruleErr(ban int, err error) error { return &RuleError{Err: err, Ban: ban} }
 
 // BanScore returns the misbehaviour score an error deserves (0 = not the peer's fault).
+// ErrStorage: reading or writing the node's own files failed while applying a block. The block is not at fault and
+// is never marked invalid; the operator must fix the disk and restart.
+var ErrStorage = errors.New("chain: storage error")
+
 func BanScore(err error) int {
 	var re *RuleError
 	if errors.As(err, &re) {
@@ -364,9 +368,13 @@ func (c *Chain) apply(disc, conn []*consensus.BlockIndex) (*consensus.BlockIndex
 		}
 		b, err := c.st.GetBlock(idx.Hash)
 		if err != nil {
-			return idx, fmt.Errorf("read block: %w", err)
+			// A read failure says nothing about the block: never mark it invalid (nil block = fatal for the caller).
+			return nil, fmt.Errorf("%w: read block %s: %v", ErrStorage, idx.Hash, err)
 		}
 		if err := c.connectBlock(b, idx); err != nil {
+			if errors.Is(err, ErrStorage) {
+				return nil, err
+			}
 			return idx, err
 		}
 		c.cc.SetApplied(idx) // finality only ever covers blocks that passed the UTXO checks
@@ -482,7 +490,7 @@ func (c *Chain) connectBlock(b *types.Block, idx *consensus.BlockIndex) error {
 	}
 	if err := c.st.PutUndo(idx.Hash, undo.Bytes()); err != nil {
 		c.utxo.UndoBlock(b, undo)
-		return fmt.Errorf("store undo: %w", err)
+		return fmt.Errorf("%w: write undo data of %s: %v", ErrStorage, idx.Hash, err)
 	}
 	c.main = append(c.main, idx)
 	c.sinceSnap++

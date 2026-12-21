@@ -212,6 +212,9 @@ func (w *Wallet) load(raw []byte) error {
 	for i := uint32(0); i < max(fd.Next, uint32(len(fd.PubKeys))); i++ {
 		w.addKey(w.derive(i))
 	}
+	// Look-ahead: a backup older than the wallet's last payments knows fewer keys than were used. Watching the
+	// next poolSize keys lets the rescan find coins (change included) sent to keys handed out after the backup.
+	w.fillPoolLocked(w.poolSize)
 	return nil
 }
 
@@ -636,13 +639,14 @@ func (w *Wallet) ChangePassphrase(oldPass, newPass string) error {
 	}
 	old := w.crypted
 	w.crypted = c
-	if err := w.save(); err != nil {
+	serr := w.save() // its own name: an inner "err" here once hid the failure and reported success
+	if serr != nil {
 		w.crypted = old
 	}
 	if wasLocked {
 		w.lockLocked()
 	}
-	return err
+	return serr
 }
 
 // Backup copies wallet.dat to dest (a file path, or a directory receiving wallet.dat).

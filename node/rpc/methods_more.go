@@ -70,8 +70,9 @@ func encryptWallet(s *Server, ps []json.RawMessage) (any, error) {
 	if err := s.b.Wallet.Encrypt(pass); err != nil {
 		return nil, walletErr(err)
 	}
-	return "wallet encrypted; the keypool has been flushed and a new seed sealed. You need to make a new backup: " +
-		"previous backups are unencrypted.", nil
+	return "wallet encrypted. The seed is unchanged: any earlier unencrypted copy or backup of this wallet can still " +
+		"spend its coins, including coins received later. Delete those copies, or move the coins to a new wallet. " +
+		"Make a new backup now.", nil
 }
 
 func walletPassphrase(s *Server, ps []json.RawMessage) (any, error) {
