@@ -69,6 +69,14 @@ type Params struct {
 	FinalityDepth     int // 10
 	FinalityPerFamily int // 2
 	FinalityFamilies  int // 2
+	// FinalityStartHeight and FinalityMinWeight keep a light chain from becoming final. Finality counts blocks, not
+	// work: without a floor, a node that is still syncing (or every node in the first hours of a network) could make
+	// the first cheap branch it sees final and then refuse the real chain for ever. No block is final while the tip
+	// is below FinalityStartHeight or its cumulative weight is below FinalityMinWeight (nil = no floor); until then
+	// the heaviest chain simply wins. These are node rules, not block validity rules. Each release raises
+	// FinalityMinWeight to the weight of a well-confirmed block of its network.
+	FinalityStartHeight int64
+	FinalityMinWeight   *big.Int
 
 	ChainID uint32 // 0x564E
 
@@ -267,6 +275,11 @@ const TestNetKawPowMultiParentHeight int64 = 3300
 const TestNetCoinbaseNoAuxMagicHeight int64 = 5000
 
 // MainNetParams returns a fresh copy of the main network parameters.
+// MainNetFinalityStartHeight: no block of mainnet is final during the first day (1440 blocks at 60 s). At launch
+// every node starts from genesis at once and early competing branches are expected; they must be settled by weight
+// alone. Later releases carry a FinalityMinWeight as well.
+const MainNetFinalityStartHeight = 1440
+
 func MainNetParams() *Params {
 	p := baseParams()
 	p.Name = "mainnet"
@@ -275,6 +288,7 @@ func MainNetParams() *Params {
 	p.AddrVersion = 0x46 // addresses start with 'V'
 	p.LaunchTime = MainNetLaunchTime
 	p.FastStartLWMA = true
+	p.FinalityStartHeight = MainNetFinalityStartHeight
 	p.setPowLimits(mainNetPowLimitBits)
 	p.setActivation(mainNetAlgos)
 	p.DevFundScript = devFundScript(MainNetDevFundAddress, p) // nil until the real address is set

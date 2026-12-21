@@ -6,6 +6,13 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
 
 ## [Unreleased]
 
+### Security
+- **node: a light chain could become final** (private report, 2026-12-17). Finality counts blocks, not work, so a
+  node still syncing, or any node in the first hours of a network, could make a cheap branch final and then refuse
+  the real chain. No block is final now while the tip is below `FinalityStartHeight` (mainnet: 1440, about one
+  day) or the chain is lighter than `FinalityMinWeight` (set by each release; none yet). Node rule, not a block
+  validity rule. Regression test: `TestFinalityFloor`.
+
 ### Fixed
 - **node: a node one release behind a rule change banned its peers, looked healthy, and stayed stuck after the
   upgrade** (reported in GitHub issue 16). Three changes:

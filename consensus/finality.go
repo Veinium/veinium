@@ -22,6 +22,9 @@ func finalHeight(tip *BlockIndex, p *Params) int64 {
 	if tip == nil {
 		return -1
 	}
+	if tip.Height < p.FinalityStartHeight || (p.FinalityMinWeight != nil && tip.Weight.Cmp(p.FinalityMinWeight) < 0) {
+		return -1 // too early or too light a chain to lock anything: see Params.FinalityStartHeight
+	}
 	K := max(p.FinalityPerFamily, 0)
 	var famHeights [numFamilies][]int64
 	enabled := p.EnabledAlgos(tip.Height)
