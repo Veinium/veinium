@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strconv"
 	"time"
+
+	"vein/internal/version"
 )
 
 // DNSSeeds lists the DNS seeds per network, asked when the address book is empty (a fresh install). One host serves
@@ -266,7 +268,11 @@ func (s *Server) AddrCount() int {
 // ---- bans
 
 type banFileData struct {
-	Version int              `json:"version"`
+	Version int `json:"version"`
+	// Release is the node release that wrote the file. Bans written by another release are dropped on load: a
+	// node that was behind a rule change bans honest peers for blocks it could not validate, and those bans
+	// must not outlive the upgrade that fixes it.
+	Release string           `json:"release,omitempty"`
 	Bans    map[string]int64 `json:"bans"` // ip -> banned until (unix)
 }
 
@@ -283,6 +289,12 @@ func (s *Server) loadBans() {
 		s.log.Printf("p2p: %s is corrupt, ignored", banFile)
 		return
 	}
+	if fd.Release != version.Version {
+		if len(fd.Bans) > 0 {
+			s.log.Printf("p2p: %s was written by release %q, this is %q: %d ban(s) dropped", banFile, fd.Release, version.Version, len(fd.Bans))
+		}
+		return
+	}
 	now := time.Now()
 	for ip, until := range fd.Bans {
 		if t := time.Unix(until, 0); t.After(now) && net.ParseIP(ip) != nil {
@@ -297,7 +309,7 @@ func (s *Server) saveBansLocked() {
 	if s.cfg.DataDir == "" {
 		return
 	}
-	fd := banFileData{Version: 1, Bans: map[string]int64{}}
+	fd := banFileData{Version: 1, Release: version.Version, Bans: map[string]int64{}}
 	for ip, t := range s.bans {
 		fd.Bans[ip] = t.Unix()
 	}

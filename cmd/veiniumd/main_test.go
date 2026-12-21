@@ -1,9 +1,12 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"vein/node"
 )
 
 func TestParseArgsConfAndOverride(t *testing.T) {
@@ -54,5 +57,35 @@ func TestParseArgsErrors(t *testing.T) {
 	_ = os.WriteFile(conf, []byte("nosuchoption=1\n"), 0o600)
 	if _, err := parseArgs([]string{"-conf", conf}); err == nil {
 		t.Fatal("unknown conf key must fail")
+	}
+}
+
+// An unreadable default config file must not stop a node that has its own -datadir (GitHub issue 16): only an
+// explicit -conf is required to be readable.
+func TestParseArgsUnreadableDefaultConf(t *testing.T) {
+	if _, err := parseArgs([]string{"-regtest", "-conf", filepath.Join(t.TempDir(), "missing.conf")}); err == nil {
+		t.Fatal("explicit missing -conf accepted")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("APPDATA", home)
+	p := node.DefaultConfPath()
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("dnsseed=0\n"), 0o000); err != nil { // Unix, not root: open is refused
+		t.Fatal(err)
+	}
+	if _, err := node.ConfArgs(p, "regtest"); !errors.Is(err, os.ErrPermission) {
+		os.Remove(p)
+		if err := os.Mkdir(p, 0o700); err != nil { // Windows: opening a directory is "Access is denied"
+			t.Fatal(err)
+		}
+		if _, err := node.ConfArgs(p, "regtest"); !errors.Is(err, os.ErrPermission) {
+			t.Skipf("cannot make an unreadable file on this platform (%v)", err)
+		}
+	}
+	if _, err := parseArgs([]string{"-regtest", "-datadir", t.TempDir()}); err != nil {
+		t.Fatalf("unreadable default conf stopped the node: %v", err)
 	}
 }

@@ -165,6 +165,20 @@ Useful flags (`veiniumd -h` lists all of them): `-datadir`, `-port`, `-rpcport`,
 
 RPC listens on 127.0.0.1 by default. Do not expose it to the internet.
 
+### Minimum release for each rule change
+
+A node older than the release in the table refuses valid blocks from the height shown and stops following the
+network. Upgrade before the height; if a node was left behind, upgrade it and run `veinium-cli clearbanned`.
+
+| Network | From height | What starts | Minimum release |
+|---------|-------------|-------------|-----------------|
+| Public testnet | 3000 | Algorithms 8 to 12 and the 3 % development fund | 1.0.0-testnet6 |
+| Public testnet | 3300 | Several KawPoW coins can merge-mine at once | 1.0.0-testnet9 |
+| Public testnet | 5000 | Five rules of the December security review | 1.0.0-testnet13 |
+| Mainnet | genesis | All rules above apply from the first block | the mainnet release |
+
+The current release is always the one to install: it also carries fixes that have no activation height.
+
 ## Desktop wallet (Veinium Wallet)
 
 `veinium-wallet` serves its user interface (English / French) on 127.0.0.1 (random port, single-use launch link,

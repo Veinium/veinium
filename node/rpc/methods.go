@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"math/big"
 	"strings"
 	"time"
@@ -196,6 +197,42 @@ func (s *Server) isIBD() bool {
 	return false
 }
 
+// staleTip is the tip age above which the node reports itself as possibly out of sync: 120 target spacings
+// (2 hours at 60 s), far beyond normal variance.
+const staleTipSpacings = 120
+
+// warnings describes conditions an operator must see: no peers, a tip that is old, and bans that may come from
+// this node being behind a rule change. It is "" when the node looks healthy.
+func (s *Server) warnings() string {
+	var w []string
+	tip := s.b.Chain.Tip()
+	age := s.b.Chain.Now() - int64(tip.Header.Time)
+	stale := tip.Height > 0 && age > staleTipSpacings*s.b.Params.TargetSpacing
+	if s.b.P2P != nil {
+		peers, bans := s.b.P2P.PeerCount(), len(s.b.P2P.Bans())
+		if peers == 0 {
+			w = append(w, "no peers connected")
+		}
+		if bans > 0 && (peers == 0 || stale) {
+			w = append(w, fmt.Sprintf("%d peer address(es) banned: if their blocks follow rules this release does not know, upgrade and run clearbanned", bans))
+		}
+	}
+	if stale {
+		w = append(w, fmt.Sprintf("the last block is %d hours old: the node may be out of sync or need a newer release", age/3600))
+	}
+	return strings.Join(w, "; ")
+}
+
+// verificationProgress is 1 while the tip is recent, otherwise the share of the chain's time span that is synced.
+func (s *Server) verificationProgress() float64 {
+	tip := s.b.Chain.Tip()
+	now, tt, g := s.b.Chain.Now(), int64(tip.Header.Time), int64(s.b.Params.Genesis.Header.Time)
+	if now-tt <= staleTipSpacings*s.b.Params.TargetSpacing || now <= g {
+		return 1.0
+	}
+	return math.Max(0, math.Min(1, float64(tt-g)/float64(now-g)))
+}
+
 // ---- chain methods
 
 func getBlockchainInfo(s *Server, ps []json.RawMessage) (any, error) {
@@ -210,13 +247,13 @@ func getBlockchainInfo(s *Server, ps []json.RawMessage) (any, error) {
 		"difficulties":         difficulties(c),
 		"time":                 tip.Header.Time,
 		"mediantime":           tip.MedianTimePast(),
-		"verificationprogress": 1.0,
+		"verificationprogress": s.verificationProgress(),
 		"initialblockdownload": s.isIBD(),
 		"chainwork":            fmt.Sprintf("%064x", tip.Weight),
 		"pruned":               c.Pruning(),
 		"size_on_disk":         c.DiskUsage(),
 		"txindex":              c.TxIndexEnabled(),
-		"warnings":             "",
+		"warnings":             s.warnings(),
 	}
 	if c.Pruning() {
 		res["pruneheight"] = c.PruneHeight() + 1
@@ -583,7 +620,7 @@ func getMiningInfo(s *Server, ps []json.RawMessage) (any, error) {
 		"pooledtx":     n,
 		"chain":        s.b.Params.Name,
 		"devfund":      devFundInfo(s.b.Params, tip.Height+1),
-		"warnings":     "",
+		"warnings":     s.warnings(),
 		// RandomX seed-cache DoS policy counters (monitoring: alert when cachebuilds grows by more than 3/hour).
 		"randomx":    c.RandomXStats(),
 		"lightcache": c.LightStats(),
@@ -1040,7 +1077,7 @@ func getNetworkInfo(s *Server, ps []json.RawMessage) (any, error) {
 		"localaddresses":  []any{},
 		"relayfee":        Amount(mempool.DefaultMinRelayFee),
 		"timeoffset":      s.timeOffset(),
-		"warnings":        "",
+		"warnings":        s.warnings(),
 	}, nil
 }
 

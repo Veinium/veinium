@@ -4,6 +4,24 @@ All notable changes to Veinium (vein-core). Versions follow [Semantic Versioning
 builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were reconstructed from the git history
 (those builds were not tagged).
 
+## [Unreleased]
+
+### Fixed
+- **node: a node one release behind a rule change banned its peers, looked healthy, and stayed stuck after the
+  upgrade** (reported in GitHub issue 16). Three changes:
+  - `banlist.json` records the release that wrote it. Bans written by another release are dropped at start,
+    with a log line, so an upgrade is enough to reconnect. Bans set by hand with `setban` are dropped too.
+  - `warnings` in `getblockchaininfo`, `getmininginfo` and `getnetworkinfo` now reports a node with no peers, a
+    tip older than two hours, and bans that may come from an out-of-date node. `verificationprogress` follows
+    the age of the tip instead of always being 1.
+  - `veiniumd` no longer stops when the default `veinium.conf` in the home directory cannot be read (a systemd
+    unit with its own `-datadir`): it logs the fact and continues. An explicit `-conf` must still be readable.
+  Tests: `TestBansOfAnotherReleaseAreDropped`, `TestWarningsShowAStalledNode`,
+  `TestParseArgsUnreadableDefaultConf`.
+
+### Changed
+- README: table of the minimum release for each rule change on the public testnet.
+
 ## [1.0.0-testnet15] - 2026-12-21
 
 ### Security

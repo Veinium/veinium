@@ -2,6 +2,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -97,6 +98,12 @@ func parseArgs(args []string) (*options, error) {
 		return nil, fmt.Errorf("config file %s not found", confPath)
 	}
 	confArgs, err := node.ConfArgs(confPath, o.net())
+	if err != nil && !explicit && errors.Is(err, os.ErrPermission) {
+		// The default file (in the home directory) is not ours to read, e.g. under a systemd unit with its own
+		// -datadir: run without it instead of refusing to start.
+		fmt.Fprintf(os.Stderr, "veiniumd: %s cannot be read (%v), continuing without it\n", confPath, err)
+		confArgs, err = nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
