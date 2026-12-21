@@ -275,10 +275,11 @@ const TestNetKawPowMultiParentHeight int64 = 3300
 const TestNetCoinbaseNoAuxMagicHeight int64 = 5000
 
 // MainNetParams returns a fresh copy of the main network parameters.
-// MainNetFinalityStartHeight: no block of mainnet is final during the first day (1440 blocks at 60 s). At launch
-// every node starts from genesis at once and early competing branches are expected; they must be settled by weight
-// alone. Later releases carry a FinalityMinWeight as well.
-const MainNetFinalityStartHeight = 1440
+// MainNetFinalityStartHeight: no block of mainnet is final during the first week (10080 blocks at 60 s). The first
+// week has the fewest nodes, a single seed and the most mining changes, so competing branches are likeliest then;
+// they are settled by weight alone. It also leaves time to publish a release carrying a FinalityMinWeight before
+// finality starts (decided 2026-12-21, on the advice of an outside reviewer).
+const MainNetFinalityStartHeight = 10080
 
 func MainNetParams() *Params {
 	p := baseParams()
