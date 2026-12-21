@@ -400,6 +400,10 @@ func (c *Chain) activateBest() (disconnected, connected []*BlockIndex, err error
 			err = ErrReorgBelowFinal
 			continue
 		}
+		if fork == nil { // cannot happen (every block descends from genesis); never dereference it
+			delete(c.candidates, best)
+			continue
+		}
 		for h := tip.Height; h > fork.Height; h-- {
 			disconnected = append(disconnected, c.main[h])
 		}
