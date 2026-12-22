@@ -96,6 +96,8 @@ type Server struct {
 	peers     map[uint64]*Peer
 	outbound  map[string]*Peer // dial address -> peer
 	bans      map[string]time.Time
+	rxMu      sync.Mutex
+	rxSrc     map[string]*rxSource // unknown randomx seed keys per source network (admitRandomXKey)
 	addrs     map[string]*addrInfo
 	addrDirty bool
 	lastSeed  time.Time
@@ -445,6 +447,7 @@ func (s *Server) Ban(ip string, d time.Duration) error {
 	key := banKey(ip)
 	s.mu.Lock()
 	s.bans[key] = time.Now().Add(d)
+	s.pruneBansLocked()
 	s.saveBansLocked()
 	var victims []*Peer
 	for _, p := range s.peers {
@@ -930,8 +933,6 @@ type Peer struct {
 
 	// RandomX DoS policy (chain/randomx_policy.go): unknown seed keys this peer offered in the last hour, and the
 	// time until which its unknown-key randomx blocks are ignored.
-	rxKeys       map[types.Hash]time.Time
-	rxMutedUntil time.Time
 
 	// addr rate limit (Bitcoin Core: 0.1 address per second, bucket of 1000): addresses beyond the budget are
 	// dropped without penalty. Only the read loop touches these.
@@ -1691,37 +1692,70 @@ const (
 	RandomXKeyScore  = 50
 )
 
+// rxSource is the unknown-key budget of one source network (banKey: an IPv4 address or an IPv6 /64). It used to
+// live on the Peer, so it started again at every reconnect and for every address of one /64.
+type rxSource struct {
+	keys       map[types.Hash]time.Time
+	mutedUntil time.Time
+}
+
+const maxRXSources = 4096
+
 // admitRandomXKey records an unknown seed key offered by p; false = drop the block (no RandomX work).
 func (p *Peer) admitRandomXKey(seed types.Hash, class chain.RandomXClass) bool {
 	if class == chain.RandomXBestChain && p.s.chain.InitialDownload() {
-		return true
+		return true // bounded by the chain's best-chain build bucket
 	}
 	now := time.Now()
-	p.mu.Lock()
-	if now.Before(p.rxMutedUntil) {
-		p.mu.Unlock()
-		p.s.log.Printf("p2p: peer %d: randomx block with unknown seed key ignored (muted)", p.id)
-		return false
+	src := banKey(hostOf(p.addr))
+	s := p.s
+	s.rxMu.Lock()
+	if s.rxSrc == nil {
+		s.rxSrc = map[string]*rxSource{}
 	}
-	if p.rxKeys == nil {
-		p.rxKeys = map[types.Hash]time.Time{}
-	}
-	for k, t := range p.rxKeys {
-		if now.Sub(t) > RandomXKeyWindow {
-			delete(p.rxKeys, k)
+	if len(s.rxSrc) >= maxRXSources {
+		for k, v := range s.rxSrc { // drop what has expired; if every entry is live, drop arbitrary ones
+			live := now.Before(v.mutedUntil)
+			for _, t := range v.keys {
+				live = live || now.Sub(t) <= RandomXKeyWindow
+			}
+			if !live {
+				delete(s.rxSrc, k)
+			}
+		}
+		for k := range s.rxSrc {
+			if len(s.rxSrc) < maxRXSources {
+				break
+			}
+			delete(s.rxSrc, k)
 		}
 	}
-	if _, ok := p.rxKeys[seed]; !ok {
-		p.rxKeys[seed] = now
+	e := s.rxSrc[src]
+	if e == nil {
+		e = &rxSource{keys: map[types.Hash]time.Time{}}
+		s.rxSrc[src] = e
 	}
-	over := len(p.rxKeys) > 1
-	if over {
-		delete(p.rxKeys, seed)
-		p.rxMutedUntil = now.Add(RandomXKeyWindow)
+	if now.Before(e.mutedUntil) {
+		s.rxMu.Unlock()
+		s.log.Printf("p2p: peer %d: randomx block with unknown seed key ignored (muted)", p.id)
+		return false
 	}
-	p.mu.Unlock()
+	for k, t := range e.keys {
+		if now.Sub(t) > RandomXKeyWindow {
+			delete(e.keys, k)
+		}
+	}
+	if _, ok := e.keys[seed]; !ok {
+		e.keys[seed] = now
+	}
+	over := len(e.keys) > 1
 	if over {
-		p.s.Misbehave(p, RandomXKeyScore, fmt.Sprintf("more than one unknown randomx seed key per hour (%s, %s)", seed, class))
+		delete(e.keys, seed)
+		e.mutedUntil = now.Add(RandomXKeyWindow)
+	}
+	s.rxMu.Unlock()
+	if over {
+		s.Misbehave(p, RandomXKeyScore, fmt.Sprintf("more than one unknown randomx seed key per hour (%s, %s)", seed, class))
 		return false
 	}
 	return true

@@ -305,6 +305,35 @@ func (s *Server) loadBans() {
 	}
 }
 
+// MaxBans caps the ban list. Above it the bans closest to their end are dropped first: a full list must never stop
+// a new ban, and the list (rewritten to disk at each ban) must not grow with the number of addresses an attacker owns.
+const MaxBans = 10000
+
+// pruneBansLocked removes expired bans, then the soonest-ending ones above MaxBans (s.mu held).
+func (s *Server) pruneBansLocked() {
+	now := time.Now()
+	for ip, t := range s.bans {
+		if !t.After(now) {
+			delete(s.bans, ip)
+		}
+	}
+	if len(s.bans) <= MaxBans {
+		return
+	}
+	type e struct {
+		ip string
+		t  time.Time
+	}
+	all := make([]e, 0, len(s.bans))
+	for ip, t := range s.bans {
+		all = append(all, e{ip, t})
+	}
+	sort.Slice(all, func(i, j int) bool { return all[i].t.Before(all[j].t) })
+	for _, x := range all[:len(all)-MaxBans] {
+		delete(s.bans, x.ip)
+	}
+}
+
 func (s *Server) saveBansLocked() {
 	if s.cfg.DataDir == "" {
 		return

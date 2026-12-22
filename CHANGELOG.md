@@ -7,6 +7,13 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
 ## [Unreleased]
 
 ### Security
+- **node: unknown RandomX seed keys on the best chain built caches with no global limit, and the ban list had no
+  cap** (reported by Mehmet, 2026-12-22). A forged block that extends the best chain with a new seed key costs its
+  sender no work, and each one made the node build a 256 MiB cache. The one-key-per-hour budget was kept per
+  connection, so it started again at every reconnect. Now a global bucket bounds these builds (4 at once, then one
+  per minute; one per 2 s while the node is catching up) and a block over the budget is deferred, not built; the
+  key budget is counted per source network (an IPv4 address or an IPv6 /64); the ban list drops expired entries at
+  each ban and holds at most 10,000 entries. No consensus change. `getmininginfo` shows `bestchaintokens`.
 - **consensus: the FiroPoW parent-epoch rule below public testnet height 5000 read a value that two nodes could
   hold differently** (private report by senastor, 2026-12-22, GHSA-6v9g-vm28-hgqf). The rule compared a parent's epoch
   with the parent height recorded for the last FiroPoW block. That height comes from the AuxPoW, which the block hash

@@ -16,8 +16,11 @@ import (
 // what bounds how often a peer can make the node build a cache:
 //
 //  1. Seed cache resident: verify at once.
-//  2. Unknown key on a block that extends the best chain (active tip or best header): build without restriction
-//     (the honest case: about one new key per 68 h).
+//  2. Unknown key on a block that extends the best chain (active tip or best header): a second global token bucket
+//     allows RandomXBestBuildBurst builds, refilled one per RandomXBestBuildInterval (one per
+//     RandomXBestBuildIntervalSync while the node is catching up, where it meets one new key per Monero epoch). The
+//     honest case is about one new key per 68 h. Without a token the block is deferred like a side-branch one.
+//     Before this bucket such builds were unlimited: a peer paying no work could force one per source address.
 //  3. Unknown key on a side branch: a global token bucket allows RandomXSideBuildBurst builds, refilled one per
 //     RandomXSideBuildInterval. Without a token the block is deferred (no RandomX work, no relay, no ban) in a small
 //     bounded queue, retried when a token is available (RetryDeferredRandomX) and dropped after RandomXDeferredTTL.
@@ -33,9 +36,13 @@ const (
 	RandomXSideBuildBurst    = 2       // ... with a burst of 2
 	RandomXDeferredTTL       = 3600    // deferred side-branch blocks are dropped after 1 h
 	maxRandomXDeferred       = 8       // bounded queue (blocks are <= MaxBlockSize)
+
+	RandomXBestBuildBurst        = 4  // best-chain cache builds allowed at once ...
+	RandomXBestBuildInterval     = 60 // ... refilled one per minute when the node is in step with the network
+	RandomXBestBuildIntervalSync = 2  // ... and one per 2 s during initial download (a build costs ~0.5 s of CPU)
 )
 
-// ErrRandomXDeferred: a side-branch randomx block with an unknown seed key arrived while the cache-build budget
+// ErrRandomXDeferred: a randomx block with an unknown seed key arrived while the cache-build budget
 // was spent. It is queued (no RandomX work, ban score 0) and retried later.
 var ErrRandomXDeferred = errors.New("randomx: side-branch block with an unknown seed key deferred (cache build rate limit)")
 
@@ -67,6 +74,7 @@ type RandomXStats struct {
 	DeferredDropped  int64 `json:"deferreddropped"`  // deferred blocks dropped (expired or queue full)
 	BadPowAfterBuild int64 `json:"badpowafterbuild"` // blocks whose PoW failed after a cache build (peer banned)
 	Tokens           int   `json:"tokens"`           // side-branch builds available now
+	BestChainTokens  int   `json:"bestchaintokens"`  // best-chain builds available now
 }
 
 type deferredBlock struct {
@@ -80,6 +88,51 @@ type rxPolicy struct {
 	lastRefill int64 // unix seconds; 0 = not started (full bucket)
 	deferred   []deferredBlock
 	stats      RandomXStats
+	best       rxBucket // best-chain builds
+}
+
+// rxBucket is a token bucket in unix seconds (integer arithmetic, no drift). The zero value is a full bucket.
+type rxBucket struct {
+	tokens  int
+	last    int64
+	started bool
+}
+
+func (b *rxBucket) refill(now, interval int64, burst int) {
+	if !b.started {
+		b.tokens, b.last, b.started = burst, now, true
+		return
+	}
+	if b.tokens >= burst || now <= b.last {
+		if b.tokens >= burst {
+			b.last = now
+		}
+		return
+	}
+	if k := (now - b.last) / interval; k > 0 {
+		b.tokens = int(min(int64(burst), int64(b.tokens)+k))
+		b.last += k * interval
+		if b.tokens >= burst {
+			b.last = now
+		}
+	}
+}
+
+func (b *rxBucket) take(now, interval int64, burst int) bool {
+	b.refill(now, interval, burst)
+	if b.tokens <= 0 {
+		return false
+	}
+	b.tokens--
+	return true
+}
+
+// bestInterval is the refill interval of the best-chain bucket (c.mu held).
+func (c *Chain) bestInterval(now int64) int64 {
+	if int64(c.tip().Header.Time) < now-24*3600 {
+		return RandomXBestBuildIntervalSync
+	}
+	return RandomXBestBuildInterval
 }
 
 // refill adds the tokens earned since lastRefill (integer arithmetic, no drift).
@@ -190,8 +243,12 @@ func (c *Chain) randomXAdmit(b *types.Block, prev *consensus.BlockIndex, now int
 		return false, nil
 	}
 	if class == RandomXBestChain {
-		c.rx.stats.BestChainBuilds++
-		return true, nil
+		if c.rx.best.take(now, c.bestInterval(now), RandomXBestBuildBurst) {
+			c.rx.stats.BestChainBuilds++
+			return true, nil
+		}
+		c.rx.push(b, b.Hash(), now)
+		return false, ErrRandomXDeferred
 	}
 	if c.rx.take(now) {
 		c.rx.stats.SideBranchBuilds++
@@ -229,7 +286,9 @@ func (c *Chain) retryDeferredLocked() {
 	for i := 0; i < len(c.rx.deferred); {
 		c.rx.refill(now)
 		d := c.rx.deferred[i]
-		if _, class := c.classifyRandomXLocked(d.b); class == RandomXSideBranch && c.rx.tokens <= 0 {
+		c.rx.best.refill(now, c.bestInterval(now), RandomXBestBuildBurst)
+		if _, class := c.classifyRandomXLocked(d.b); (class == RandomXSideBranch && c.rx.tokens <= 0) ||
+			(class == RandomXBestChain && c.rx.best.tokens <= 0) {
 			i++ // still needs a token: keep it (blocks behind it may have become cheap)
 			continue
 		}
@@ -254,6 +313,8 @@ func (c *Chain) RandomXStats() RandomXStats {
 	s.CacheBuilds = consensus.RandomXCacheBuilds()
 	s.Deferred = len(c.rx.deferred)
 	s.Tokens = c.rx.tokens
+	c.rx.best.refill(c.Now(), c.bestInterval(c.Now()), RandomXBestBuildBurst)
+	s.BestChainTokens = c.rx.best.tokens
 	return s
 }
 
