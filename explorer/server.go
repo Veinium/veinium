@@ -396,6 +396,9 @@ type pageData struct {
 	Base      string
 	Canonical string
 	Desc      string
+	// NoIndex: block, transaction and address pages of a test network are kept out of search engines (thousands
+	// of near-identical pages that compete with the project site); links on them are still followed.
+	NoIndex bool
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, name, title string, data any) {
@@ -441,6 +444,10 @@ func (s *Server) renderCode(w http.ResponseWriter, r *http.Request, code int, na
 	pd.Base = publicBase(r)
 	pd.Canonical = pd.Base + r.URL.EscapedPath()
 	pd.Desc = pageDesc(name, l.Chain)
+	if p := r.URL.Path; l.Chain != "mainnet" && l.Chain != "main" &&
+		(strings.HasPrefix(p, "/block/") || strings.HasPrefix(p, "/tx/") || strings.HasPrefix(p, "/address/")) {
+		pd.NoIndex = true
+	}
 	if name == "home" { // the layout adds " · Veinium Explorer" to every other title
 		pd.Title = "Veinium (VNM) explorer: blocks, transactions, merged mining"
 		if l.Chain != "" && l.Chain != "mainnet" && l.Chain != "main" {

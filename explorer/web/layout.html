@@ -8,6 +8,7 @@
 <title>{{if eq .Nav "home"}}{{.Title}}{{else}}{{.Title}} · Veinium Explorer{{end}}</title>
 <meta name="description" content="{{.Desc}}">
 {{if .Base}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .NoIndex}}<meta name="robots" content="noindex,follow">{{end}}
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Veinium Explorer">
 <meta property="og:title" content="{{if eq .Nav "home"}}{{.Title}}{{else}}{{.Title}} · Veinium Explorer{{end}}">

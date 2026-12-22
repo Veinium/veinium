@@ -21,6 +21,11 @@ func TestSEO(t *testing.T) {
 	if strings.Contains(body, "application/ld+json") {
 		t.Fatal("JSON-LD expected on the home page only")
 	}
+	if strings.Contains(body, `name="robots"`) {
+		t.Fatal("the network page must stay indexable")
+	}
+	_, body, _ = st.get(t, "/block/0")
+	mustContain(t, "testnet block page", body, `<meta name="robots" content="noindex,follow">`)
 	code, body, hdr := st.get(t, "/robots.txt")
 	if code != 200 || !strings.HasPrefix(hdr.Get("Content-Type"), "text/plain") || !strings.Contains(body, "Disallow: /api/") || !strings.Contains(body, "/sitemap.xml") {
 		t.Fatalf("robots.txt %d %q %q", code, hdr.Get("Content-Type"), body)
