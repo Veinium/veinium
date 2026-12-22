@@ -16,11 +16,6 @@ import (
 // exists to prevent (fixed-function hardware). With it the key follows real time, as on DigiByte.
 const MaxOdocryptParentDrift = 2 * 3600
 
-// MaxFiroPowEpochDelta bounds |epoch(new firopow parent) - epoch(last firopow parent on our chain)| (DoS: every new
-// epoch forces a light-cache build). Firo mainnet clamps every block from height 1,205,100 to epoch 650, so honest
-// parents never change epoch any more; the first firopow aux block of a chain may use any epoch (<= 926).
-const MaxFiroPowEpochDelta = 2
-
 func checkOdocryptContext(h *types.Header, aux *types.AuxPow) error {
 	if len(aux.ParentHeader) != ParentHeaderLenStd {
 		return fmt.Errorf("%w: %d for odocrypt", ErrAuxParentHeader, len(aux.ParentHeader))
@@ -65,15 +60,10 @@ func checkFiroPowContext(aux *types.AuxPow, prev *BlockIndex, p *Params) error {
 		}
 		return nil // every such parent uses the terminal epoch: no epoch can drift
 	}
-	for x := prev.LastOfAlgo(types.AlgoFiroPow); x != nil; x = x.prevSameAlgo() {
-		if !x.HasAuxPow || x.ParentHeight < 0 || x.ParentHeight > pow.FiroPowMaxHeight {
-			continue
-		}
-		last := pow.FiroPowEpoch(uint32(x.ParentHeight))
-		if d := e - last; d > MaxFiroPowEpochDelta || d < -MaxFiroPowEpochDelta {
-			return fmt.Errorf("%w: firopow epoch %d, last recorded %d", ErrAuxKawPowEpoch, e, last)
-		}
-		return nil
-	}
+	// Below FiroPowMinParentFrom (public testnet history, regtest) any epoch up to the maximum is accepted. The rule
+	// that stood here compared the epoch with the parent height recorded for the last firopow block. That height comes
+	// from the AuxPoW, which the block hash does not cover: one block can carry two valid proofs, so two nodes could
+	// record different heights and disagree on a later block, and two blocks were enough to shut honest Firo parents
+	// out (GHSA-6v9g-vm28-hgqf). Nothing a consensus rule reads may depend on which proof a node happened to store.
 	return nil
 }

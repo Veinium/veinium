@@ -7,6 +7,13 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
 ## [Unreleased]
 
 ### Security
+- **consensus: the FiroPoW parent-epoch rule below public testnet height 5000 read a value that two nodes could
+  hold differently** (private report by senastor, 2026-12-22, GHSA-6v9g-vm28-hgqf). The rule compared a parent's epoch
+  with the parent height recorded for the last FiroPoW block. That height comes from the AuxPoW, which the block hash
+  does not cover. Two blocks could shut honest Firo parents out until height 5000, and one block with two valid
+  proofs could split two nodes. The epoch is now free below `FiroPowMinParentFrom`; from that height the
+  terminal-epoch rule applies as before. Public testnet (heights 3000 to 4999) and regtest only: mainnet applies the
+  terminal-epoch rule from genesis and does not enable FiroPoW at launch.
 - **node: a light chain could become final** (private report, 2026-12-17). Finality counts blocks, not work, so a
   node still syncing, or any node in the first hours of a network, could make a cheap branch final and then refuse
   the real chain. No block is final now while the tip is below `FinalityStartHeight` (mainnet: 10080, about one

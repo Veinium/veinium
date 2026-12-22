@@ -156,11 +156,11 @@ func TestFiroPowEpochRules(t *testing.T) {
 	}
 	h := auxHeader(types.AlgoFiroPow, m.p.PowLimitBits[types.AlgoFiroPow])
 	for height, want := range map[uint32]error{
-		2000000:                  nil,               // clamped to 650
-		650 * 1300:               nil,               // epoch 650 by height
-		652 * 1300:               nil,               // +2
-		653 * 1300:               ErrAuxKawPowEpoch, // +3
-		600 * 1300:               ErrAuxKawPowEpoch,
+		2000000:                  nil, // clamped to 650
+		650 * 1300:               nil, // epoch 650 by height
+		652 * 1300:               nil, // two epochs away
+		653 * 1300:               nil, // no window any more: the epoch never depends on a recorded parent
+		600 * 1300:               nil,
 		pow.FiroPowMaxHeight + 1: ErrAuxKawPowEpoch,
 	} {
 		if err := CheckAuxContextual(&h, mk(height), idx, nil); !errors.Is(err, want) && !(want == nil && err == nil) {

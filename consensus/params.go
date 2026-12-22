@@ -105,7 +105,8 @@ type Params struct {
 	// Veinium height FiroPowMinParentFrom. Mainnet and testnet use pow.FiroPowTerminalHeight: Firo verifies every
 	// block from that height with one fixed epoch (650), which is where the real Firo chain is for good. Without
 	// it the first firopow block of a chain chose the epoch freely and every later parent had to stay within
-	// MaxFiroPowEpochDelta of it: one block with a made-up parent at epoch 0 shut real Firo miners out.
+	// two epochs of it: one block with a made-up parent at epoch 0 shut real Firo miners out. Below
+	// FiroPowMinParentFrom the epoch is free (see checkFiroPowContext).
 	FiroPowMinParentHeight int64
 	FiroPowMinParentFrom   int64
 
