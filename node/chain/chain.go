@@ -383,6 +383,12 @@ func (c *Chain) apply(disc, conn []*consensus.BlockIndex) (*consensus.BlockIndex
 			c.lightPinsDirty = true
 		}
 	}
+	// The per-block calls above miss one case: a branch connected in bulk whose last block failed. While its valid
+	// blocks connected, the consensus tip was still the failing block, so finality did not move; invalidate() then
+	// settles the consensus tip on blocks that are already applied, with nothing left to connect. Settle finality on
+	// the applied tip whenever apply() ends well (SetApplied does nothing unless that tip is the consensus tip).
+	// Reported by Mehmet, 2026-12-23.
+	c.cc.SetApplied(c.tip())
 	return nil, nil
 }
 
