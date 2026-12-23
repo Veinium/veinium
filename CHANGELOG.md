@@ -7,6 +7,14 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
 ## [Unreleased]
 
 ### Security
+- **consensus: an Equihash (Zcash-family) merged-mining proof could be made without mining** (reported by Mehmet,
+  2026-12-23). The commitment to the Veinium block was read in the parent coinbase input script. Since NU5 the
+  txid of a v5/v6 Zcash transaction does not cover input scripts, so a real Zcash block kept a valid merkle root,
+  header hash and Equihash solution after that script was rewritten to point at any Veinium block. The commitment
+  is now read only in a zero-value OP_RETURN coinbase output (covered by the txid of every transaction version),
+  exactly one output may carry it, and the parent timestamp must be within 2 h of the block time. Consensus change
+  for equihash200 and equihash144 (public testnet and regtest; neither is enabled on mainnet at launch). No block
+  of either algorithm exists on the public testnet, so no activation height is needed; every node must upgrade.
 - **node: unknown RandomX seed keys on the best chain built caches with no global limit, and the ban list had no
   cap** (reported by Mehmet, 2026-12-22). A forged block that extends the best chain with a new seed key costs its
   sender no work, and each one made the node build a 256 MiB cache. The one-key-per-hour budget was kept per

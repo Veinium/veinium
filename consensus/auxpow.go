@@ -411,6 +411,8 @@ func KawPowParentEpoch(aux *types.AuxPow) int {
 //
 // randomx: the parent time window and, below p.RandomXFreeKeyHeight, the old seed-key epoch rule
 // (checkRandomXContext).
+//
+// equihash (Zcash-family parents): the parent time window (checkZcashContext).
 func CheckAuxContextual(h *types.Header, aux *types.AuxPow, prev *BlockIndex, p *Params) error {
 	if !h.IsAuxPow() || aux == nil || prev == nil {
 		return nil
@@ -423,6 +425,9 @@ func CheckAuxContextual(h *types.Header, aux *types.AuxPow, prev *BlockIndex, p 
 	}
 	if h.Algo() == types.AlgoFiroPow {
 		return checkFiroPowContext(aux, prev, p)
+	}
+	if types.AlgoParentFormat(h.Algo()) == types.ParentZcash {
+		return checkZcashContext(h, aux)
 	}
 	if h.Algo() != types.AlgoKawPow {
 		return nil

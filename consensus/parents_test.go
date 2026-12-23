@@ -155,9 +155,7 @@ func TestZcashCommitmentPathAndWrongPersonalization(t *testing.T) {
 		t.Fatal(err)
 	}
 	vein := h32("veinium-block")
-	ss := append(BIP34HeightScript(1000000), PushData(BuildAuxCommitment(vein, 1, 0))...)
-	cb := &types.Tx{Version: 1, Inputs: []types.TxIn{{Prev: types.OutPoint{Index: 0xFFFFFFFF}, ScriptSig: ss,
-		Sequence: 0xFFFFFFFF}}, Outputs: []types.TxOut{{Value: 1, ScriptPubKey: []byte{0x51}}}}
+	cb := zcashCommitCoinbase(vein, false)
 	h := append([]byte(nil), hdr.Raw...)
 	id := cb.TxID()
 	copy(h[36:68], id[:])

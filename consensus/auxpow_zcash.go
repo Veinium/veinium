@@ -1,6 +1,7 @@
 package consensus
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"math/big"
@@ -14,7 +15,8 @@ import (
 //	ParentHeader   = the full Zcash header: 140 bytes + CompactSize + Equihash solution
 //	ParentCoinbase = the raw parent coinbase transaction (v1..v6; v5/v6 txids are ZIP 244 / ZIP 229 digests)
 //	CoinbaseBranch = sha256d merkle branch of the coinbase txid (index 0) to the header merkle root
-//	ChainBranch/ChainIndex = Namecoin aux tree; the fabe6d6d commitment is searched in the coinbase input script
+//	ChainBranch/ChainIndex = Namecoin aux tree; the fabe6d6d commitment must be in exactly one coinbase OUTPUT,
+//	                         a zero-value OP_RETURN script (zcashCommitmentScript). The input script is ignored.
 //	ParentChainTag = the parent coin tag; it selects the Equihash personalization from ZcashParents (allowlist)
 //
 // The parent PoW: sha256d(full header) <= Veinium target (cheap, checked first), then the Equihash solution is
@@ -23,7 +25,59 @@ import (
 var (
 	// ErrAuxZcashParent: the parent coin tag is not in the personalization allowlist of the algo.
 	ErrAuxZcashParent = errors.New("auxpow: parent coin tag not allowed for this equihash algo")
+	// ErrAuxZcashCommitOutput: the output carrying the commitment is not a zero-value OP_RETURN script.
+	ErrAuxZcashCommitOutput = errors.New("auxpow: zcash parent commitment must be in a zero-value OP_RETURN coinbase output")
 )
+
+// MaxZcashParentDrift is the allowed distance, in seconds, between a Zcash-family parent timestamp and the
+// Veinium header time. It keeps old parent blocks (whose work was done long ago) out.
+const MaxZcashParentDrift = 2 * 60 * 60
+
+// zcashCommitmentScript returns the script in which the merged-mining commitment of a Zcash-family parent is
+// read: the single coinbase output whose script contains the magic. It must be a zero-value OP_RETURN script.
+//
+// The input script is not used. Since NU5 the txid of a v5/v6 transaction (ZIP 244, ZIP 229) does not cover
+// input scripts, so the coinbase merkle branch does not bind them to the header: a commitment read there
+// could be rewritten on any real parent block without work. Output scripts and values are covered by the txid
+// of every transaction version.
+func zcashCommitmentScript(cb *equihash.ZcashTx) ([]byte, error) {
+	var script []byte
+	n := 0
+	for _, o := range cb.Outputs {
+		if !bytes.Contains(o.ScriptPubKey, MergedMiningMagic) {
+			continue
+		}
+		n++
+		if o.Value != 0 || o.ScriptPubKey[0] != opReturn {
+			return nil, ErrAuxZcashCommitOutput
+		}
+		script = o.ScriptPubKey
+	}
+	switch n {
+	case 0:
+		return nil, ErrAuxNoMagic
+	case 1:
+		return script, nil
+	}
+	return nil, ErrAuxMultipleMagic
+}
+
+// checkZcashContext: the parent timestamp is within MaxZcashParentDrift of the Veinium header time.
+//
+// There is deliberately no "parent already used" rule. The block hash does not cover the AuxPoW, so a rule that
+// reads the parent recorded from an earlier block's proof can give two honest nodes two verdicts on a later
+// block (see CheckAuxContextual). Reuse is closed by the commitment itself: a parent coinbase carries exactly
+// one aux root, and with a Namecoin tree one chain id has one slot in it.
+func checkZcashContext(h *types.Header, aux *types.AuxPow) error {
+	zh, err := equihash.ParseZcashHeader(aux.ParentHeader)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrAuxParentHeader, err)
+	}
+	if d := int64(zh.Time) - int64(h.Time); d > MaxZcashParentDrift || d < -MaxZcashParentDrift {
+		return fmt.Errorf("%w: zcash parent %d, block %d", ErrAuxParentTime, zh.Time, h.Time)
+	}
+	return nil
+}
 
 // ZcashParentCoin is an allowlisted Zcash-family parent chain.
 type ZcashParentCoin struct {
@@ -95,7 +149,11 @@ func (zcashParent) CheckLink(algo int, aux *types.AuxPow, blockHash types.Hash, 
 	if len(zp.Solution) != equihash.SolutionSize(info.EquihashN, info.EquihashK) {
 		return fmt.Errorf("%w: equihash solution %d bytes for %s", ErrAuxParentHeader, len(zp.Solution), info.Name)
 	}
-	return checkNamecoinCommitment(zp.ScriptSig, aux, blockHash, ids.ChainID)
+	script, err := zcashCommitmentScript(zp.Coinbase)
+	if err != nil {
+		return err
+	}
+	return checkNamecoinCommitment(script, aux, blockHash, ids.ChainID)
 }
 
 func (zcashParent) CheckPow(algo int, aux *types.AuxPow, target *big.Int) error {
