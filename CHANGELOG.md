@@ -7,6 +7,13 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
 ## [Unreleased]
 
 ### Security
+- **node: blocks dated too far in the future could fill the node's disk with log lines** (reported privately by a
+  security researcher; fixed 2026-12-23). The future-time rule runs before any PoW check, and such a block carries
+  no peer penalty (a wrong clock is not proof of bad intent), so a peer could send them without end, each one
+  writing a line to debug.log, which had no size limit. Now blocks rejected without a penalty (time too far in the
+  future, fork below the final block) are logged at most four times per peer in 10 minutes, a peer sending more
+  than 64 of them in 10 minutes is disconnected (not banned), and debug.log is rotated at 64 MiB into
+  debug.log.1. Node policy only: no consensus change.
 - **node: a RandomX block with a fake proof held the chain lock for a full RandomX hash** (found in an internal
   review, 2026-12-23). With its seed key already cached, a block with a junk parent proof cost the node one
   light-mode RandomX hash (about 0.26 s) while holding the chain lock, and only then was its sender banned. A ban

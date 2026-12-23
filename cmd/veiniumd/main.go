@@ -159,7 +159,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	logf, err := os.OpenFile(filepath.Join(dir, "debug.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	logf, err := openCapFile(filepath.Join(dir, "debug.log"), MaxDebugLog)
 	var w io.Writer = os.Stderr
 	if err == nil {
 		defer logf.Close()

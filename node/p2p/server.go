@@ -939,6 +939,38 @@ type Peer struct {
 	// dropped without penalty. Only the read loop touches these.
 	addrTokens float64
 	addrLast   time.Time
+
+	// Blocks rejected without a ban score in the current window (see softReject). Only the read loop touches these.
+	softStart time.Time
+	softCount int
+}
+
+// Blocks rejected without a ban score (time too far in the future, fork below the final block) cost the sender no
+// PoW: the future-time rule runs before any PoW check, so such blocks can be sent without end. Per peer and
+// SoftRejectWindow, the first SoftRejectLogPerWindow are logged (then one line saying the rest is not), and past
+// SoftRejectLimit the peer is disconnected. No ban and no misbehaviour: an honest peer meets this when one of the
+// two clocks is wrong, and may reconnect.
+const (
+	SoftRejectWindow       = 10 * time.Minute
+	SoftRejectLogPerWindow = 4
+	SoftRejectLimit        = 64
+)
+
+// softReject accounts one block rejected with a zero ban score, logging it within the budget. It reports whether
+// the peer went past SoftRejectLimit and must be disconnected.
+func (p *Peer) softReject(err error, now time.Time) bool {
+	if p.softStart.IsZero() || now.Sub(p.softStart) >= SoftRejectWindow {
+		p.softStart, p.softCount = now, 0
+	}
+	p.softCount++
+	switch {
+	case p.softCount <= SoftRejectLogPerWindow:
+		p.s.log.Printf("p2p: block from peer %d (%s) rejected: %v", p.id, p.addr, err)
+	case p.softCount == SoftRejectLogPerWindow+1:
+		p.s.log.Printf("p2p: peer %d (%s): more blocks rejected, not logged until %s", p.id, p.addr,
+			p.softStart.Add(SoftRejectWindow).UTC().Format(time.RFC3339))
+	}
+	return p.softCount > SoftRejectLimit
 }
 
 // Address relay budget (see Peer.addrTokens).
@@ -1686,6 +1718,14 @@ func (p *Peer) onBlock(b *types.Block) {
 		p.mu.Unlock()
 		p.sendGetHeaders()
 	default:
+		var re *chain.RuleError
+		if errors.As(err, &re) && re.Ban <= 0 {
+			if p.softReject(err, time.Now()) {
+				p.disconnect(fmt.Sprintf("more than %d rejected blocks in %s", SoftRejectLimit, SoftRejectWindow))
+				return
+			}
+			break
+		}
 		p.s.log.Printf("p2p: block %s from peer %d rejected: %v", h, p.id, err)
 		p.s.Misbehave(p, chain.BanScore(err), "invalid block: "+err.Error())
 	}
