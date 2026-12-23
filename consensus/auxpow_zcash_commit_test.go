@@ -2,7 +2,10 @@ package consensus
 
 import (
 	"bytes"
+	"encoding/hex"
 	"errors"
+	"os"
+	"strings"
 	"testing"
 
 	"vein/core/types"
@@ -31,6 +34,19 @@ func zcashAuxFor(t *testing.T, hdrRaw []byte, cb *types.Tx) *types.AuxPow {
 	copy(h[36:68], id[:])
 	return &types.AuxPow{ParentHeader: h, ParentCoinbase: cb.Bytes(), CoinbaseBranch: []types.Hash{},
 		ChainBranch: []types.Hash{}, ChainIndex: ExpectedChainIndex(0, VeinChainID, 1), ParentChainTag: tag("ZEC")}
+}
+
+// zcashFull runs the context-free link check and then the current contextual rules (output commitment, time
+// window) with the Veinium header dated like the parent.
+func zcashFull(algo int, aux *types.AuxPow, vein types.Hash) error {
+	if err := (zcashParent{}).CheckLink(algo, aux, vein, AuxIDs{ChainID: VeinChainID}); err != nil {
+		return err
+	}
+	zh, err := equihash.ParseZcashHeader(aux.ParentHeader)
+	if err != nil {
+		return err
+	}
+	return checkZcashContext(&types.Header{Time: zh.Time}, aux, nil, nil)
 }
 
 // A real Zcash block with a v5/v6 coinbase keeps its txid, merkle root, header hash and Equihash solution when
@@ -70,8 +86,20 @@ func TestZcashScriptSigCommitmentIsNotAccepted(t *testing.T) {
 		aux := &types.AuxPow{ParentHeader: hdr.Raw, ParentCoinbase: raw,
 			CoinbaseBranch: types.MerkleBranch(displayHashes(t, b.TxIDs...), 0), ChainBranch: []types.Hash{},
 			ChainIndex: ExpectedChainIndex(0, VeinChainID, 1), ParentChainTag: tag("ZEC")}
-		if err := (zcashParent{}).CheckLink(types.AlgoEquihash200, aux, vein, ids); !errors.Is(err, ErrAuxNoMagic) {
+		if err := zcashFull(types.AlgoEquihash200, aux, vein); !errors.Is(err, ErrAuxNoMagic) {
 			t.Fatalf("%d v%d: rewritten input script: got %v, want ErrAuxNoMagic", b.Height, cb.Version, err)
+		}
+		// Below the activation height the old form is still read (public testnet history), from it never.
+		par := &Params{ZcashOutputCommitHeight: 100}
+		hdrT := &types.Header{Time: hdr.Time}
+		if err := (zcashParent{}).CheckLink(types.AlgoEquihash200, aux, vein, ids); err != nil {
+			t.Fatalf("%d: old form, link: %v", b.Height, err)
+		}
+		if err := checkZcashContext(hdrT, aux, &BlockIndex{Height: 98}, par); err != nil {
+			t.Fatalf("%d: old form at height 99: %v", b.Height, err)
+		}
+		if err := checkZcashContext(hdrT, aux, &BlockIndex{Height: 99}, par); !errors.Is(err, ErrAuxNoMagic) {
+			t.Fatalf("%d: old form at height 100: %v", b.Height, err)
 		}
 		tested[cb.Version] = true
 	}
@@ -81,7 +109,6 @@ func TestZcashScriptSigCommitmentIsNotAccepted(t *testing.T) {
 }
 
 func TestZcashCommitmentOutputRules(t *testing.T) {
-	ids := AuxIDs{ChainID: VeinChainID}
 	var raw string
 	for _, b := range loadZcashBlocks(t) {
 		if b.Coin == "ZEC" && b.Height == 1000000 {
@@ -94,7 +121,7 @@ func TestZcashCommitmentOutputRules(t *testing.T) {
 	}
 	vein := h32("veinium-block")
 	link := func(cb *types.Tx) error {
-		return (zcashParent{}).CheckLink(types.AlgoEquihash200, zcashAuxFor(t, hdr.Raw, cb), vein, ids)
+		return zcashFull(types.AlgoEquihash200, zcashAuxFor(t, hdr.Raw, cb), vein)
 	}
 	if err := link(zcashCommitCoinbase(vein, false)); err != nil {
 		t.Fatalf("OP_RETURN output: %v", err)
@@ -133,24 +160,71 @@ func TestZcashCommitmentOutputRules(t *testing.T) {
 func TestZcashParentTimeWindow(t *testing.T) {
 	var raw string
 	for _, b := range loadZcashBlocks(t) {
-		if b.Coin == "ZEC" && b.Height == 3683303 {
+		if b.Coin == "ZEC" && b.Height == 1000000 {
 			raw = b.RawBlock
 		}
 	}
-	hdr, txs, err := equihash.ParseZcashBlock(mustHexT(t, raw))
+	hdr, _, err := equihash.ParseZcashBlock(mustHexT(t, raw))
 	if err != nil {
 		t.Fatal(err)
 	}
-	aux := &types.AuxPow{ParentHeader: hdr.Raw, ParentCoinbase: txs[0].Raw, ParentChainTag: tag("ZEC")}
+	aux := zcashAuxFor(t, hdr.Raw, zcashCommitCoinbase(h32("veinium-block"), false))
 	for _, c := range []struct {
 		d  int64
 		ok bool
 	}{{0, true}, {MaxZcashParentDrift, true}, {-MaxZcashParentDrift, true}, {MaxZcashParentDrift + 1, false},
 		{-MaxZcashParentDrift - 1, false}, {86400 * 30, false}} {
 		h := &types.Header{Time: uint32(int64(hdr.Time) + c.d)}
-		err := checkZcashContext(h, aux)
+		err := checkZcashContext(h, aux, nil, nil)
 		if c.ok && err != nil || !c.ok && !errors.Is(err, ErrAuxParentTime) {
 			t.Fatalf("drift %d: %v", c.d, err)
 		}
+		// Below the activation height the window does not apply.
+		if err := checkZcashContext(h, aux, &BlockIndex{Height: 5}, &Params{ZcashOutputCommitHeight: 100}); err != nil {
+			t.Fatalf("drift %d below activation: %v", c.d, err)
+		}
+	}
+}
+
+func TestZcashOutputCommitHeights(t *testing.T) {
+	if MainNetParams().ZcashOutputCommitHeight != 0 || RegTestParams().ZcashOutputCommitHeight != 0 {
+		t.Fatal("mainnet and regtest apply the output commitment rule from genesis")
+	}
+	if h := TestNetParams().ZcashOutputCommitHeight; h != TestNetZcashOutputCommitHeight || h <= 3276 {
+		t.Fatalf("testnet activation %d must be above its equihash144 block at 3276", h)
+	}
+}
+
+// The public testnet has one equihash144 block mined before the output rule (height 3276, BitcoinZ parent, v4
+// coinbase, commitment in the input script). It must stay valid at its height under the testnet parameters, and
+// it shows why the rule needs an activation height: applied from genesis, the rule refuses it.
+func TestTestnetBlock3276StaysValid(t *testing.T) {
+	raw, err := os.ReadFile("testdata/testnet_block_3276.hex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bb, err := hex.DecodeString(strings.TrimSpace(string(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := types.DeserializeBlock(bytes.NewReader(bb))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := b.Header
+	if h.Hash().String() != "35cbc53986554e9b65ca348f76e649fb153d4b091c4e7a7a58561c8a8984edbd" || h.Algo() != types.AlgoEquihash144 {
+		t.Fatalf("fixture: %s %s", h.Hash(), types.AlgoName(h.Algo()))
+	}
+	p := TestNetParams()
+	prev := &BlockIndex{Height: 3275}
+	if err := (zcashParent{}).CheckLink(h.Algo(), b.AuxPow, h.Hash(), p.AuxIDs()); err != nil {
+		t.Fatalf("link: %v", err)
+	}
+	if err := checkZcashContext(&h, b.AuxPow, prev, p); err != nil {
+		t.Fatalf("context at its height: %v", err)
+	}
+	p.ZcashOutputCommitHeight = 0
+	if err := checkZcashContext(&h, b.AuxPow, prev, p); !errors.Is(err, ErrAuxNoMagic) {
+		t.Fatalf("with the rule from genesis: %v", err)
 	}
 }

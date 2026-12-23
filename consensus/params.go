@@ -118,6 +118,12 @@ type Params struct {
 	// merged-mining magic (ErrCoinbaseAuxMagic). 0 = from genesis (mainnet, regtest).
 	CoinbaseNoAuxMagicHeight int64
 
+	// ZcashOutputCommitHeight is the first height at which a Zcash-family parent (equihash200, equihash144) must
+	// carry its merged-mining commitment in a zero-value OP_RETURN coinbase output and have a timestamp within
+	// MaxZcashParentDrift of the block time. Below it the old input-script commitment is still accepted, because
+	// the public testnet has an equihash144 block mined that way (height 3276). 0 = from genesis (mainnet, regtest).
+	ZcashOutputCommitHeight int64
+
 	// RandomXFreeKeyHeight is the first height at which a randomx parent may carry any seed key and epoch: only the
 	// parent time window stays in consensus (checkRandomXContext). Below it the one-key-per-epoch rule applies.
 	// 0 = from genesis (mainnet, regtest). The lock let one block claim the next Monero epoch with a made-up key
@@ -275,6 +281,11 @@ const TestNetKawPowMultiParentHeight int64 = 3300
 // 2026-12-20 review; the height leaves the testnet nodes more than a day to upgrade).
 const TestNetCoinbaseNoAuxMagicHeight int64 = 5000
 
+// TestNetZcashOutputCommitHeight is the public testnet activation height of the Zcash-family output commitment
+// rule. PROVISIONAL: it is fixed when the release that carries the rule is dated, far enough ahead for the testnet
+// nodes to upgrade.
+const TestNetZcashOutputCommitHeight int64 = 12000
+
 // MainNetParams returns a fresh copy of the main network parameters.
 // MainNetFinalityStartHeight: no block of mainnet is final during the first week (10080 blocks at 60 s). The first
 // week has the fewest nodes, a single seed and the most mining changes, so competing branches are likeliest then;
@@ -317,6 +328,7 @@ func TestNetParams() *Params {
 	p.DevFundHeight = TestNetDevFundHeight
 	p.KawPowMultiParentHeight = TestNetKawPowMultiParentHeight
 	p.CoinbaseNoAuxMagicHeight = TestNetCoinbaseNoAuxMagicHeight
+	p.ZcashOutputCommitHeight = TestNetZcashOutputCommitHeight
 	p.FiroPowMinParentFrom = TestNetCoinbaseNoAuxMagicHeight // same upgrade deadline
 	p.MaxTxSizeHeight = TestNetCoinbaseNoAuxMagicHeight
 	p.RandomXFreeKeyHeight = TestNetCoinbaseNoAuxMagicHeight

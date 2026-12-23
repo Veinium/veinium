@@ -19,8 +19,9 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
   header hash and Equihash solution after that script was rewritten to point at any Veinium block. The commitment
   is now read only in a zero-value OP_RETURN coinbase output (covered by the txid of every transaction version),
   exactly one output may carry it, and the parent timestamp must be within 2 h of the block time. Consensus change
-  for equihash200 and equihash144 (public testnet and regtest; neither is enabled on mainnet at launch). No block
-  of either algorithm exists on the public testnet, so no activation height is needed; every node must upgrade.
+  for equihash200 and equihash144 (neither is enabled on mainnet at launch). Mainnet and regtest apply it from
+  genesis; the public testnet from `ZcashOutputCommitHeight`, because its equihash144 block 3276 was mined with the
+  old form. Until that height the public testnet Equihash lanes remain open to this forgery.
 - **node: unknown RandomX seed keys on the best chain built caches with no global limit, and the ban list had no
   cap** (reported by Mehmet, 2026-12-22). A forged block that extends the best chain with a new seed key costs its
   sender no work, and each one made the node build a 256 MiB cache. The one-key-per-hour budget was kept per

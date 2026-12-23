@@ -15,8 +15,9 @@ import (
 //	ParentHeader   = the full Zcash header: 140 bytes + CompactSize + Equihash solution
 //	ParentCoinbase = the raw parent coinbase transaction (v1..v6; v5/v6 txids are ZIP 244 / ZIP 229 digests)
 //	CoinbaseBranch = sha256d merkle branch of the coinbase txid (index 0) to the header merkle root
-//	ChainBranch/ChainIndex = Namecoin aux tree; the fabe6d6d commitment must be in exactly one coinbase OUTPUT,
-//	                         a zero-value OP_RETURN script (zcashCommitmentScript). The input script is ignored.
+//	ChainBranch/ChainIndex = Namecoin aux tree; from Params.ZcashOutputCommitHeight the fabe6d6d commitment must
+//	                         be in exactly one coinbase OUTPUT, a zero-value OP_RETURN script
+//	                         (zcashCommitmentScript); below that height the input script is still read.
 //	ParentChainTag = the parent coin tag; it selects the Equihash personalization from ZcashParents (allowlist)
 //
 // The parent PoW: sha256d(full header) <= Veinium target (cheap, checked first), then the Equihash solution is
@@ -62,19 +63,27 @@ func zcashCommitmentScript(cb *equihash.ZcashTx) ([]byte, error) {
 	return nil, ErrAuxMultipleMagic
 }
 
-// checkZcashContext: the parent timestamp is within MaxZcashParentDrift of the Veinium header time.
+// checkZcashContext applies, from Params.ZcashOutputCommitHeight (p == nil: current rules), the two rules that
+// close the v5/v6 input-script forgery: the commitment is in a coinbase output (zcashCommitmentScript), and the
+// parent timestamp is within MaxZcashParentDrift of the Veinium header time.
 //
 // There is deliberately no "parent already used" rule. The block hash does not cover the AuxPoW, so a rule that
 // reads the parent recorded from an earlier block's proof can give two honest nodes two verdicts on a later
 // block (see CheckAuxContextual). Reuse is closed by the commitment itself: a parent coinbase carries exactly
 // one aux root, and with a Namecoin tree one chain id has one slot in it.
-func checkZcashContext(h *types.Header, aux *types.AuxPow) error {
-	zh, err := equihash.ParseZcashHeader(aux.ParentHeader)
-	if err != nil {
-		return fmt.Errorf("%w: %v", ErrAuxParentHeader, err)
+func checkZcashContext(h *types.Header, aux *types.AuxPow, prev *BlockIndex, p *Params) error {
+	if p != nil && prev.Height+1 < p.ZcashOutputCommitHeight {
+		return nil
 	}
-	if d := int64(zh.Time) - int64(h.Time); d > MaxZcashParentDrift || d < -MaxZcashParentDrift {
-		return fmt.Errorf("%w: zcash parent %d, block %d", ErrAuxParentTime, zh.Time, h.Time)
+	zp, err := parseZcashAux(aux)
+	if err != nil {
+		return err
+	}
+	if _, err := zcashCommitmentScript(zp.Coinbase); err != nil {
+		return err
+	}
+	if d := int64(zp.Header.Time) - int64(h.Time); d > MaxZcashParentDrift || d < -MaxZcashParentDrift {
+		return fmt.Errorf("%w: zcash parent %d, block %d", ErrAuxParentTime, zp.Header.Time, h.Time)
 	}
 	return nil
 }
@@ -149,7 +158,13 @@ func (zcashParent) CheckLink(algo int, aux *types.AuxPow, blockHash types.Hash, 
 	if len(zp.Solution) != equihash.SolutionSize(info.EquihashN, info.EquihashK) {
 		return fmt.Errorf("%w: equihash solution %d bytes for %s", ErrAuxParentHeader, len(zp.Solution), info.Name)
 	}
+	// An output commitment, when there is one, is the only one read. With none, the input script is read as
+	// before: that form is refused from Params.ZcashOutputCommitHeight (checkZcashContext), and stays readable
+	// below it so the chain mined before the rule remains valid.
 	script, err := zcashCommitmentScript(zp.Coinbase)
+	if errors.Is(err, ErrAuxNoMagic) {
+		script, err = zp.ScriptSig, nil
+	}
 	if err != nil {
 		return err
 	}
