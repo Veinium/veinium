@@ -3,6 +3,7 @@
 package mempool
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"sort"
@@ -295,16 +296,66 @@ func (m *Mempool) accept(tx *types.Tx) (*TxDesc, error) {
 	}
 	utxo := m.chain.Utxo()
 
+	// Everything cheap first, signatures last and outside the lock. The legacy signature hash is quadratic in
+	// the transaction size, so a transaction that will be refused anyway (conflict, missing input, low fee)
+	// must never reach it, and a large one must not hold the pool lock while it is verified.
+	m.mu.Lock()
+	res, err := m.resolveLocked(tx, id, size, utxo, nextHeight, p)
+	m.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	for i := range tx.Inputs {
+		if err := consensus.VerifyP2PKH(tx, i, res.scripts[i]); err != nil {
+			return nil, fmt.Errorf("mandatory-script-verify-flag-failed: input %d: %v", i, err)
+		}
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	// The pool or the chain may have changed while the signatures were checked: resolve again and require the
+	// same spent scripts and values (the signatures cover the scripts; the fee depends on the values).
+	again, err := m.resolveLocked(tx, id, size, m.chain.Utxo(), m.chain.Tip().Height+1, p)
+	if err != nil {
+		return nil, err
+	}
+	if again.fee != res.fee || len(again.scripts) != len(res.scripts) {
+		return nil, ErrMissing
+	}
+	for i := range again.scripts {
+		if !bytes.Equal(again.scripts[i], res.scripts[i]) {
+			return nil, ErrMissing
+		}
+	}
+	fee, parents := again.fee, again.parents
+	d := &TxDesc{Tx: tx, ID: id, Fee: fee, Size: size, Added: time.Now(), parents: parents}
+	m.add(d)
+	if m.bytes > m.MaxBytes {
+		m.evict()
+		if _, ok := m.pool[id]; !ok {
+			return nil, ErrFull
+		}
+	}
+	return d, nil
+}
+
+// resolved is what accept learns about a transaction's inputs without checking any signature.
+type resolved struct {
+	scripts [][]byte // spent script of each input
+	parents []types.Hash
+	fee     int64
+}
+
+// resolveLocked runs every acceptance check that needs no signature: duplicate, already in the chain, conflicts,
+// inputs present (pool or UTXO set), coinbase maturity, standard spent scripts, value and fee. m.mu must be held.
+func (m *Mempool) resolveLocked(tx *types.Tx, id types.Hash, size int, utxo *store.UtxoSet, nextHeight int64, p *consensus.Params) (*resolved, error) {
 	if _, ok := m.pool[id]; ok {
 		return nil, ErrDuplicate
 	}
 	if _, ok := utxo.Get(types.OutPoint{TxID: id, Index: 0}); ok {
 		return nil, ErrInChain
 	}
+	res := &resolved{scripts: make([][]byte, len(tx.Inputs))}
 	var in int64
-	var parents []types.Hash
 	for i, txin := range tx.Inputs {
 		if other, ok := m.spends[txin.Prev]; ok {
 			return nil, fmt.Errorf("%w: input %d already spent by %s", ErrConflict, i, other)
@@ -317,7 +368,7 @@ func (m *Mempool) accept(tx *types.Tx) (*TxDesc, error) {
 			}
 			o := pd.Tx.Outputs[txin.Prev.Index]
 			script, value = o.ScriptPubKey, o.Value
-			parents = append(parents, pd.ID)
+			res.parents = append(res.parents, pd.ID)
 		} else {
 			e, ok := utxo.Get(txin.Prev)
 			if !ok {
@@ -331,9 +382,7 @@ func (m *Mempool) accept(tx *types.Tx) (*TxDesc, error) {
 		if !IsP2PKH(script) {
 			return nil, fmt.Errorf("%w: input %d spends non-P2PKH output", ErrNonStandard, i)
 		}
-		if err := consensus.VerifyP2PKH(tx, i, script); err != nil {
-			return nil, fmt.Errorf("mandatory-script-verify-flag-failed: input %d: %v", i, err)
-		}
+		res.scripts[i] = script
 		in += value
 	}
 	var out int64
@@ -343,19 +392,11 @@ func (m *Mempool) accept(tx *types.Tx) (*TxDesc, error) {
 	if out > in {
 		return nil, errors.New("bad-txns-in-belowout")
 	}
-	fee := in - out
-	if fee*1000 < m.MinRelayFee*int64(size) {
-		return nil, fmt.Errorf("%w: fee %d for %d bytes (min %d sat/kB)", ErrLowFee, fee, size, m.MinRelayFee)
+	res.fee = in - out
+	if res.fee*1000 < m.MinRelayFee*int64(size) {
+		return nil, fmt.Errorf("%w: fee %d for %d bytes (min %d sat/kB)", ErrLowFee, res.fee, size, m.MinRelayFee)
 	}
-	d := &TxDesc{Tx: tx, ID: id, Fee: fee, Size: size, Added: time.Now(), parents: parents}
-	m.add(d)
-	if m.bytes > m.MaxBytes {
-		m.evict()
-		if _, ok := m.pool[id]; !ok {
-			return nil, ErrFull
-		}
-	}
-	return d, nil
+	return res, nil
 }
 
 func (m *Mempool) add(d *TxDesc) {

@@ -7,6 +7,12 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
 ## [Unreleased]
 
 ### Security
+- **node: a refused transaction could still cost the node its full signature checks, under the pool lock** (found in
+  an internal review, 2026-12-23). The pool verified the signature of each input before it knew whether the
+  transaction conflicted, missed an input or paid too little, and it held its lock while doing so. The signature
+  hash is quadratic in the transaction size (about 200 ms for a 100 kB transaction with 675 inputs), and those
+  refusals carry no peer penalty. Now every check that needs no signature runs first, signatures are verified
+  outside the lock, and the inputs are resolved again before the transaction enters the pool. No consensus change.
 - **consensus: an Equihash (Zcash-family) merged-mining proof could be made without mining** (reported by Mehmet,
   2026-12-23). The commitment to the Veinium block was read in the parent coinbase input script. Since NU5 the
   txid of a v5/v6 Zcash transaction does not cover input scripts, so a real Zcash block kept a valid merkle root,
