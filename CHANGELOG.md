@@ -7,6 +7,12 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
 ## [Unreleased]
 
 ### Security
+- **wallet: the passphrase key derivation was light for an offline attack** (found in an internal review,
+  2026-12-23). wallet.dat seals the seed with scrypt; at N = 2^15 (32 MiB, about 0.04 s per guess) a stolen
+  wallet.dat with a short passphrase could be guessed quickly on GPUs. New encryptions and passphrase changes now
+  use N = 2^18 (256 MiB, about 0.4 s per unlock). Existing wallets keep opening with the parameters stored in
+  them; change the passphrase once to move to the new cost. The web wallet (PBKDF2-SHA256, 600,000 rounds) is
+  unchanged.
 - **node: blocks dated too far in the future could fill the node's disk with log lines** (reported privately by a
   security researcher; fixed 2026-12-23). The future-time rule runs before any PoW check, and such a block carries
   no peer penalty (a wrong clock is not proof of bad intent), so a peer could send them without end, each one

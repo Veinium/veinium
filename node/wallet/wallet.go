@@ -45,9 +45,14 @@ const (
 	fileVersion      = 2
 )
 
+// DefaultScryptN is the scrypt cost for new encryptions and passphrase changes: 2^18 with r=8 is 256 MiB and
+// about 0.4 s per guess on a desktop CPU (measured 0.36 s, 2026-12-23), so an offline attack on a stolen wallet.dat stays expensive
+// (2^15 before 2026-12-23). A wallet keeps the parameters it was sealed with until its passphrase is changed.
+const DefaultScryptN = 1 << 18
+
 // ScryptN/R/P are the KDF parameters used when encrypting (stored in the file; tests lower ScryptN).
 var (
-	ScryptN = 1 << 15 // 32 MiB with r=8
+	ScryptN = DefaultScryptN
 	ScryptR = 8
 	ScryptP = 1
 )
