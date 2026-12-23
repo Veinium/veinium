@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -64,4 +65,32 @@ func TestScryptCostAndUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.close()
+}
+
+// A passphrase change runs two scrypt derivations back to back under the wallet lock. At the default cost each
+// needs 256 MiB; the first buffer must be released before the second is taken, so the process never holds two.
+func TestPassphraseChangeHoldsOneScryptBuffer(t *testing.T) {
+	if testing.Short() {
+		t.Skip("uses 256 MiB")
+	}
+	saved := wallet.ScryptN
+	defer func() { wallet.ScryptN = saved }()
+	wallet.ScryptN = wallet.DefaultScryptN
+	e := openEnv(t, t.TempDir(), testutil.NewClock())
+	defer e.close()
+	if err := e.w.Encrypt("correct horse"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.w.ChangePassphrase("correct horse", "battery staple"); err != nil {
+		t.Fatal(err)
+	}
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	buf := uint64(128 * wallet.ScryptR * wallet.DefaultScryptN)
+	if m.HeapSys >= buf+buf/2 {
+		t.Fatalf("heap reached %d MiB for %d MiB scrypt buffers: two were held at once", m.HeapSys>>20, buf>>20)
+	}
+	if m.HeapSys-m.HeapReleased >= buf/2 {
+		t.Fatalf("%d MiB still retained after the change", (m.HeapSys-m.HeapReleased)>>20)
+	}
 }

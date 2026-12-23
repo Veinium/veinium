@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"sort"
 	"sync"
 	"time"
@@ -46,8 +47,9 @@ const (
 )
 
 // DefaultScryptN is the scrypt cost for new encryptions and passphrase changes: 2^18 with r=8 is 256 MiB and
-// about 0.4 s per guess on a desktop CPU (measured 0.36 s, 2026-12-23), so an offline attack on a stolen wallet.dat stays expensive
-// (2^15 before 2026-12-23). A wallet keeps the parameters it was sealed with until its passphrase is changed.
+// about 0.4 s per guess on a desktop CPU (0.36 s measured on 2026-12-23), so an offline attack on a stolen
+// wallet.dat stays expensive (2^15 before). A wallet keeps the parameters it was sealed with until its
+// passphrase is changed. Unlocking needs about 256 MiB of free memory for a moment.
 const DefaultScryptN = 1 << 18
 
 // ScryptN/R/P are the KDF parameters used when encrypting (stored in the file; tests lower ScryptN).
@@ -423,8 +425,18 @@ func kdf(pass []byte, c *cryptedSeed) ([]byte, error) {
 	if c.KDF != "scrypt" || (c.Cipher != "" && c.Cipher != "aes-256-gcm") || c.N < 2 || c.N > 1<<20 || c.R < 1 || c.R > 32 || c.P < 1 || c.P > 16 {
 		return nil, errors.New("wallet: unsupported KDF parameters")
 	}
-	return scrypt.Key(pass, salt, c.N, c.R, c.P, 32)
+	k, err := scrypt.Key(pass, salt, c.N, c.R, c.P, 32)
+	// scrypt's work buffer (128*r*N bytes: 256 MiB at the default cost) is garbage as soon as Key returns, but
+	// the Go heap would keep it, and a passphrase change runs two derivations back to back (about 520 MiB
+	// measured). Return it to the OS now. Every caller holds w.mu, so derivations never run in parallel.
+	if 128*int64(c.R)*int64(c.N) >= kdfFreeBytes {
+		debug.FreeOSMemory()
+	}
+	return k, err
 }
+
+// kdfFreeBytes: scrypt buffers from this size up are returned to the OS right after a derivation.
+const kdfFreeBytes = 64 << 20
 
 func newAEAD(k []byte) (cipher.AEAD, error) {
 	b, err := aes.NewCipher(k)
