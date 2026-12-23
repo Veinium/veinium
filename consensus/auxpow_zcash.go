@@ -17,7 +17,7 @@ import (
 //	CoinbaseBranch = sha256d merkle branch of the coinbase txid (index 0) to the header merkle root
 //	ChainBranch/ChainIndex = Namecoin aux tree; from Params.ZcashOutputCommitHeight the fabe6d6d commitment must
 //	                         be in exactly one coinbase OUTPUT, a zero-value OP_RETURN script
-//	                         (zcashCommitmentScript); below that height the input script is still read.
+//	                         (zcashCommitmentScript); below that height it must be in the input script.
 //	ParentChainTag = the parent coin tag; it selects the Equihash personalization from ZcashParents (allowlist)
 //
 // The parent PoW: sha256d(full header) <= Veinium target (cheap, checked first), then the Equihash solution is
@@ -63,23 +63,32 @@ func zcashCommitmentScript(cb *equihash.ZcashTx) ([]byte, error) {
 	return nil, ErrAuxMultipleMagic
 }
 
-// checkZcashContext applies, from Params.ZcashOutputCommitHeight (p == nil: current rules), the two rules that
-// close the v5/v6 input-script forgery: the commitment is in a coinbase output (zcashCommitmentScript), and the
-// parent timestamp is within MaxZcashParentDrift of the Veinium header time.
+// checkZcashContext selects the commitment form by height (p == nil: current rules).
+//
+// Below Params.ZcashOutputCommitHeight the input-script commitment must be valid, exactly as before the rule
+// existed: an upgraded node and an older one then give the same verdict on every block below the height.
+//
+// From that height, the two rules that close the v5/v6 input-script forgery apply: the commitment is in a
+// coinbase output (zcashCommitmentScript), and the parent timestamp is within MaxZcashParentDrift of the Veinium
+// header time.
 //
 // There is deliberately no "parent already used" rule. The block hash does not cover the AuxPoW, so a rule that
 // reads the parent recorded from an earlier block's proof can give two honest nodes two verdicts on a later
 // block (see CheckAuxContextual). Reuse is closed by the commitment itself: a parent coinbase carries exactly
 // one aux root, and with a Namecoin tree one chain id has one slot in it.
 func checkZcashContext(h *types.Header, aux *types.AuxPow, prev *BlockIndex, p *Params) error {
-	if p != nil && prev.Height+1 < p.ZcashOutputCommitHeight {
-		return nil
-	}
 	zp, err := parseZcashAux(aux)
 	if err != nil {
 		return err
 	}
-	if _, err := zcashCommitmentScript(zp.Coinbase); err != nil {
+	chainID := uint32(VeinChainID)
+	if p != nil {
+		chainID = p.ChainID
+	}
+	if p != nil && prev.Height+1 < p.ZcashOutputCommitHeight {
+		return checkNamecoinCommitment(zp.ScriptSig, aux, h.Hash(), chainID)
+	}
+	if err := zcashOutputCommitment(zp, aux, h.Hash(), chainID); err != nil {
 		return err
 	}
 	if d := int64(zp.Header.Time) - int64(h.Time); d > MaxZcashParentDrift || d < -MaxZcashParentDrift {
@@ -158,17 +167,29 @@ func (zcashParent) CheckLink(algo int, aux *types.AuxPow, blockHash types.Hash, 
 	if len(zp.Solution) != equihash.SolutionSize(info.EquihashN, info.EquihashK) {
 		return fmt.Errorf("%w: equihash solution %d bytes for %s", ErrAuxParentHeader, len(zp.Solution), info.Name)
 	}
-	// An output commitment, when there is one, is the only one read. With none, the input script is read as
-	// before: that form is refused from Params.ZcashOutputCommitHeight (checkZcashContext), and stays readable
-	// below it so the chain mined before the rule remains valid.
-	script, err := zcashCommitmentScript(zp.Coinbase)
-	if errors.Is(err, ErrAuxNoMagic) {
-		script, err = zp.ScriptSig, nil
+	// Context-free, either form links the parent: which one is required depends on the height
+	// (checkZcashContext). The input-script form is the only one valid below Params.ZcashOutputCommitHeight, the
+	// output form the only one valid from it.
+	errOut := zcashOutputCommitment(zp, aux, blockHash, ids.ChainID)
+	if errOut == nil {
+		return nil
 	}
+	if errIn := checkNamecoinCommitment(zp.ScriptSig, aux, blockHash, ids.ChainID); errIn == nil {
+		return nil
+	} else if errors.Is(errOut, ErrAuxNoMagic) {
+		return errIn
+	}
+	return errOut
+}
+
+// zcashOutputCommitment checks the output form of the commitment: exactly one zero-value OP_RETURN coinbase
+// output carries it, and it commits to blockHash.
+func zcashOutputCommitment(zp *equihash.ZcashParent, aux *types.AuxPow, blockHash types.Hash, chainID uint32) error {
+	script, err := zcashCommitmentScript(zp.Coinbase)
 	if err != nil {
 		return err
 	}
-	return checkNamecoinCommitment(script, aux, blockHash, ids.ChainID)
+	return checkNamecoinCommitment(script, aux, blockHash, chainID)
 }
 
 func (zcashParent) CheckPow(algo int, aux *types.AuxPow, target *big.Int) error {

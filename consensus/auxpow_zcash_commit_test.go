@@ -36,25 +36,42 @@ func zcashAuxFor(t *testing.T, hdrRaw []byte, cb *types.Tx) *types.AuxPow {
 		ChainBranch: []types.Hash{}, ChainIndex: ExpectedChainIndex(0, VeinChainID, 1), ParentChainTag: tag("ZEC")}
 }
 
-// zcashFull runs the context-free link check and then the current contextual rules (output commitment, time
-// window) with the Veinium header dated like the parent.
-func zcashFull(algo int, aux *types.AuxPow, vein types.Hash) error {
-	if err := (zcashParent{}).CheckLink(algo, aux, vein, AuxIDs{ChainID: VeinChainID}); err != nil {
+// veinHeader is a Veinium equihash200 AuxPoW header dated t; its hash is what a parent must commit to.
+func veinHeader(t uint32) *types.Header {
+	h := &types.Header{Version: 1 | types.VersionAuxPow, Time: t, Bits: 0x2007ffff}
+	h.SetAlgo(types.AlgoEquihash200)
+	return h
+}
+
+// zcashAt runs the context-free link check and then the contextual rule at the given height, with the rule
+// starting at height 100.
+func zcashAt(h *types.Header, aux *types.AuxPow, height int64) error {
+	p := &Params{ChainID: VeinChainID, ZcashOutputCommitHeight: 100}
+	if err := (zcashParent{}).CheckLink(h.Algo(), aux, h.Hash(), p.AuxIDs()); err != nil {
 		return err
 	}
-	zh, err := equihash.ParseZcashHeader(aux.ParentHeader)
-	if err != nil {
-		return err
+	return checkZcashContext(h, aux, &BlockIndex{Height: height - 1}, p)
+}
+
+func zec1M(t *testing.T) *equihash.ZcashHeader {
+	t.Helper()
+	for _, b := range loadZcashBlocks(t) {
+		if b.Coin == "ZEC" && b.Height == 1000000 {
+			hdr, _, err := equihash.ParseZcashBlock(mustHexT(t, b.RawBlock))
+			if err != nil {
+				t.Fatal(err)
+			}
+			return hdr
+		}
 	}
-	return checkZcashContext(&types.Header{Time: zh.Time}, aux, nil, nil)
+	t.Fatal("no ZEC 1000000 fixture")
+	return nil
 }
 
 // A real Zcash block with a v5/v6 coinbase keeps its txid, merkle root, header hash and Equihash solution when
-// its coinbase input script is rewritten. A commitment written there must not link the block to Veinium.
+// its coinbase input script is rewritten. From the activation height a commitment written there must not link
+// the block to Veinium; below it, it still does (that is the form testnet15 accepts).
 func TestZcashScriptSigCommitmentIsNotAccepted(t *testing.T) {
-	ids := AuxIDs{ChainID: VeinChainID}
-	vein := h32("forged-veinium-block")
-	commit := PushData(BuildAuxCommitment(vein, 1, 0))
 	tested := map[uint32]bool{}
 	for _, b := range loadZcashBlocks(t) {
 		if b.RawBlock == "" || b.Coin != "ZEC" {
@@ -68,6 +85,8 @@ func TestZcashScriptSigCommitmentIsNotAccepted(t *testing.T) {
 		if cb.Version < 5 {
 			continue
 		}
+		vh := veinHeader(hdr.Time)
+		commit := PushData(BuildAuxCommitment(vh.Hash(), 1, 0))
 		ss := cb.Inputs[0].ScriptSig
 		i := bytes.Index(cb.Raw, ss)
 		if i < 1 || int(cb.Raw[i-1]) != len(ss) {
@@ -86,20 +105,14 @@ func TestZcashScriptSigCommitmentIsNotAccepted(t *testing.T) {
 		aux := &types.AuxPow{ParentHeader: hdr.Raw, ParentCoinbase: raw,
 			CoinbaseBranch: types.MerkleBranch(displayHashes(t, b.TxIDs...), 0), ChainBranch: []types.Hash{},
 			ChainIndex: ExpectedChainIndex(0, VeinChainID, 1), ParentChainTag: tag("ZEC")}
-		if err := zcashFull(types.AlgoEquihash200, aux, vein); !errors.Is(err, ErrAuxNoMagic) {
-			t.Fatalf("%d v%d: rewritten input script: got %v, want ErrAuxNoMagic", b.Height, cb.Version, err)
+		if err := zcashAt(vh, aux, 100); !errors.Is(err, ErrAuxNoMagic) {
+			t.Fatalf("%d v%d: rewritten input script at the activation height: got %v, want ErrAuxNoMagic", b.Height, cb.Version, err)
 		}
-		// Below the activation height the old form is still read (public testnet history), from it never.
-		par := &Params{ZcashOutputCommitHeight: 100}
-		hdrT := &types.Header{Time: hdr.Time}
-		if err := (zcashParent{}).CheckLink(types.AlgoEquihash200, aux, vein, ids); err != nil {
-			t.Fatalf("%d: old form, link: %v", b.Height, err)
+		if err := checkZcashContext(vh, aux, nil, nil); !errors.Is(err, ErrAuxNoMagic) {
+			t.Fatalf("%d v%d: rewritten input script under current rules: %v", b.Height, cb.Version, err)
 		}
-		if err := checkZcashContext(hdrT, aux, &BlockIndex{Height: 98}, par); err != nil {
-			t.Fatalf("%d: old form at height 99: %v", b.Height, err)
-		}
-		if err := checkZcashContext(hdrT, aux, &BlockIndex{Height: 99}, par); !errors.Is(err, ErrAuxNoMagic) {
-			t.Fatalf("%d: old form at height 100: %v", b.Height, err)
+		if err := zcashAt(vh, aux, 99); err != nil {
+			t.Fatalf("%d: old form below the activation height: %v", b.Height, err)
 		}
 		tested[cb.Version] = true
 	}
@@ -109,78 +122,73 @@ func TestZcashScriptSigCommitmentIsNotAccepted(t *testing.T) {
 }
 
 func TestZcashCommitmentOutputRules(t *testing.T) {
-	var raw string
-	for _, b := range loadZcashBlocks(t) {
-		if b.Coin == "ZEC" && b.Height == 1000000 {
-			raw = b.RawBlock
+	hdr := zec1M(t)
+	vh := veinHeader(hdr.Time)
+	vein := vh.Hash()
+	at := func(cb *types.Tx, height int64) error { return zcashAt(vh, zcashAuxFor(t, hdr.Raw, cb), height) }
+	type tc struct {
+		name        string
+		cb          *types.Tx
+		below, from error // expected verdict below / from the activation height (nil = accepted)
+	}
+	nonZero := zcashCommitCoinbase(vein, false)
+	nonZero.Outputs[1].Value = 1
+	noOpReturn := zcashCommitCoinbase(vein, false)
+	noOpReturn.Outputs[1].ScriptPubKey = noOpReturn.Outputs[1].ScriptPubKey[1:]
+	twoOutputs := zcashCommitCoinbase(vein, false)
+	twoOutputs.Outputs = append(twoOutputs.Outputs, twoOutputs.Outputs[1])
+	twoInOne := zcashCommitCoinbase(vein, false)
+	twoInOne.Outputs[1].ScriptPubKey = append(twoInOne.Outputs[1].ScriptPubKey, PushData(BuildAuxCommitment(vein, 1, 0))...)
+	both := zcashCommitCoinbase(vein, true)
+	both.Outputs = append(both.Outputs, zcashCommitCoinbase(vein, false).Outputs[1])
+	// Valid input-script commitment plus a malformed output one: testnet15 reads only the input script.
+	inPlusBadOut := zcashCommitCoinbase(vein, true)
+	inPlusBadOut.Outputs = append(inPlusBadOut.Outputs, nonZero.Outputs[1])
+	otherIn := zcashCommitCoinbase(h32("other"), true)
+	otherIn.Outputs = append(otherIn.Outputs, zcashCommitCoinbase(vein, false).Outputs[1])
+	for _, c := range []tc{
+		{"output only", zcashCommitCoinbase(vein, false), ErrAuxNoMagic, nil},
+		{"input script only", zcashCommitCoinbase(vein, true), nil, ErrAuxNoMagic},
+		{"both forms", both, nil, nil},
+		{"non-zero value output", nonZero, ErrAuxZcashCommitOutput, ErrAuxZcashCommitOutput},
+		{"output without OP_RETURN", noOpReturn, ErrAuxZcashCommitOutput, ErrAuxZcashCommitOutput},
+		{"two commitment outputs", twoOutputs, ErrAuxMultipleMagic, ErrAuxMultipleMagic},
+		{"two commitments in one output", twoInOne, ErrAuxMultipleMagic, ErrAuxMultipleMagic},
+		{"valid input script, malformed output", inPlusBadOut, nil, ErrAuxZcashCommitOutput},
+		{"output for this block, input script for another", otherIn, ErrAuxRootMismatch, nil},
+	} {
+		for _, hc := range []struct {
+			height int64
+			want   error
+		}{{99, c.below}, {100, c.from}} {
+			err := at(c.cb, hc.height)
+			if hc.want == nil && err != nil || hc.want != nil && !errors.Is(err, hc.want) {
+				t.Errorf("%s at height %d: got %v, want %v", c.name, hc.height, err, hc.want)
+			}
 		}
-	}
-	hdr, _, err := equihash.ParseZcashBlock(mustHexT(t, raw))
-	if err != nil {
-		t.Fatal(err)
-	}
-	vein := h32("veinium-block")
-	link := func(cb *types.Tx) error {
-		return zcashFull(types.AlgoEquihash200, zcashAuxFor(t, hdr.Raw, cb), vein)
-	}
-	if err := link(zcashCommitCoinbase(vein, false)); err != nil {
-		t.Fatalf("OP_RETURN output: %v", err)
-	}
-	if err := link(zcashCommitCoinbase(vein, true)); !errors.Is(err, ErrAuxNoMagic) {
-		t.Fatalf("input script only: %v", err)
-	}
-	cb := zcashCommitCoinbase(vein, false)
-	cb.Outputs[1].Value = 1
-	if err := link(cb); !errors.Is(err, ErrAuxZcashCommitOutput) {
-		t.Fatalf("non-zero value: %v", err)
-	}
-	cb = zcashCommitCoinbase(vein, false)
-	cb.Outputs[1].ScriptPubKey = cb.Outputs[1].ScriptPubKey[1:] // no OP_RETURN
-	if err := link(cb); !errors.Is(err, ErrAuxZcashCommitOutput) {
-		t.Fatalf("not OP_RETURN: %v", err)
-	}
-	cb = zcashCommitCoinbase(vein, false)
-	cb.Outputs = append(cb.Outputs, cb.Outputs[1])
-	if err := link(cb); !errors.Is(err, ErrAuxMultipleMagic) {
-		t.Fatalf("two commitment outputs: %v", err)
-	}
-	cb = zcashCommitCoinbase(vein, false)
-	cb.Outputs[1].ScriptPubKey = append(cb.Outputs[1].ScriptPubKey, PushData(BuildAuxCommitment(vein, 1, 0))...)
-	if err := link(cb); !errors.Is(err, ErrAuxMultipleMagic) {
-		t.Fatalf("two commitments in one output: %v", err)
-	}
-	// A commitment in both places: only the output counts.
-	cb = zcashCommitCoinbase(h32("other"), true)
-	cb.Outputs = append(cb.Outputs, zcashCommitCoinbase(vein, false).Outputs[1])
-	if err := link(cb); err != nil {
-		t.Fatalf("output commitment with an unrelated input-script commitment: %v", err)
 	}
 }
 
 func TestZcashParentTimeWindow(t *testing.T) {
-	var raw string
-	for _, b := range loadZcashBlocks(t) {
-		if b.Coin == "ZEC" && b.Height == 1000000 {
-			raw = b.RawBlock
-		}
-	}
-	hdr, _, err := equihash.ParseZcashBlock(mustHexT(t, raw))
-	if err != nil {
-		t.Fatal(err)
-	}
-	aux := zcashAuxFor(t, hdr.Raw, zcashCommitCoinbase(h32("veinium-block"), false))
+	hdr := zec1M(t)
 	for _, c := range []struct {
 		d  int64
 		ok bool
 	}{{0, true}, {MaxZcashParentDrift, true}, {-MaxZcashParentDrift, true}, {MaxZcashParentDrift + 1, false},
 		{-MaxZcashParentDrift - 1, false}, {86400 * 30, false}} {
-		h := &types.Header{Time: uint32(int64(hdr.Time) + c.d)}
-		err := checkZcashContext(h, aux, nil, nil)
+		vh := veinHeader(uint32(int64(hdr.Time) + c.d))
+		both := zcashCommitCoinbase(vh.Hash(), true)
+		both.Outputs = append(both.Outputs, zcashCommitCoinbase(vh.Hash(), false).Outputs[1])
+		aux := zcashAuxFor(t, hdr.Raw, both)
+		err := zcashAt(vh, aux, 100)
 		if c.ok && err != nil || !c.ok && !errors.Is(err, ErrAuxParentTime) {
 			t.Fatalf("drift %d: %v", c.d, err)
 		}
+		if err := checkZcashContext(vh, aux, nil, nil); c.ok != (err == nil) {
+			t.Fatalf("drift %d under current rules: %v", c.d, err)
+		}
 		// Below the activation height the window does not apply.
-		if err := checkZcashContext(h, aux, &BlockIndex{Height: 5}, &Params{ZcashOutputCommitHeight: 100}); err != nil {
+		if err := zcashAt(vh, aux, 99); err != nil {
 			t.Fatalf("drift %d below activation: %v", c.d, err)
 		}
 	}

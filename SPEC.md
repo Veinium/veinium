@@ -117,8 +117,8 @@ coinbase (an extranonce that happens to contain them makes the block invalid; th
   v5 ZIP 244, v6 ZIP 229 digests) and is linked by CoinbaseBranch (sha256d nodes, index 0) to the header root.
 - Commitment, from the activation height `ZcashOutputCommitHeight` (mainnet and regtest: genesis; public testnet:
   an announced height, because its block 3276 was mined with the old form): the fabe6d6d commitment of §3.1 step 3
-  (same slot rule) is read in a coinbase OUTPUT, never in the input script. Below that height the input script is
-  still read when no output carries the magic. Exactly one output script may contain the magic; that output must have value 0 and a script
+  (same slot rule) is read in a coinbase OUTPUT, never in the input script. Below that height only the
+  input-script form is valid, as before the rule (same verdict as older nodes on every block). Exactly one output script may contain the magic; that output must have value 0 and a script
   starting with OP_RETURN (0x6a), and the magic must appear once in it. Reason: since NU5 the txid of a v5/v6
   transaction (ZIP 244, ZIP 229) does not cover input scripts, so the coinbase merkle branch does not bind the
   input script to the header; output scripts and values are covered by the txid of every version.
