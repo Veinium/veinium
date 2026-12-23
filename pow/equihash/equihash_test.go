@@ -92,15 +92,6 @@ func display(h [32]byte) string {
 	return hex.EncodeToString(r[:])
 }
 
-func fromDisplay(t testing.TB, s string) (h [32]byte) {
-	t.Helper()
-	b := unhex(t, s)
-	for i := range h {
-		h[i] = b[31-i]
-	}
-	return
-}
-
 func pers8(s string) (p [8]byte) {
 	copy(p[:], s)
 	return

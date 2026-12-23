@@ -153,8 +153,6 @@ func buildLightCache(numItems int, seed [32]byte) []uint32 {
 	return c
 }
 
-func newEpochContext(epoch int) *epochContext { return newEpochContextInit(fullDatasetInitSize, epoch) }
-
 // newEpochContextInit builds the light context of epoch for a dataset of initial size fullInit (the light cache
 // and the epoch seed are the same for KAWPOW and FiroPoW; only the dataset item count differs).
 func newEpochContextInit(fullInit, epoch int) *epochContext {

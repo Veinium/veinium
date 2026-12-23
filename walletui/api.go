@@ -73,13 +73,6 @@ func (s *Server) rpc(ctx context.Context, method string, out any, params ...any)
 
 // ---- generic JSON accessors (RPC results decoded with UseNumber)
 
-func mget(m map[string]any, k string) any {
-	if m == nil {
-		return nil
-	}
-	return m[k]
-}
-
 func num(v any) int64 {
 	switch x := v.(type) {
 	case json.Number:

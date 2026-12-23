@@ -92,9 +92,6 @@ func (p Params) IndicesPerHashOutput() int { return 512 / p.N }
 // HashOutput is the BLAKE2b digest length (512/n)*n/8.
 func (p Params) HashOutput() int { return p.IndicesPerHashOutput() * p.N / 8 }
 
-// hashLength is the expanded row length (k+1) * collisionByteLength.
-func (p Params) hashLength() int { return (p.K + 1) * p.CollisionByteLength() }
-
 // SolutionSize returns the minimal solution size for (n, k), or 0 if the parameters are invalid.
 func SolutionSize(n, k int) int {
 	p, err := NewParams(n, k)
