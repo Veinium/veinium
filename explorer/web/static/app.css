@@ -198,6 +198,11 @@ details[open] summary{margin-bottom:8px}
 .foot-in{display:flex;gap:16px;justify-content:space-between;flex-wrap:wrap}
 .algos-mini{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .algos-mini .dot{width:7px;height:7px;margin-left:6px}
+.algos-cap{color:var(--muted)}
+.algos-more{margin-left:8px;white-space:nowrap}
+/* a long address never pushes the amount out of view: the address cell takes the room left and is cut with an ellipsis */
+td.addr-cell{max-width:0;width:100%}
+td.addr-cell .addr{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* responsive */
 @media (max-width:980px){
@@ -228,6 +233,7 @@ details[open] summary{margin-bottom:8px}
   td,th{padding:8px 6px}
 }
 @media (max-width:400px){
+  td,th{padding:8px 4px}
   .hide-xs{display:none}
   .hero,.hero-3{grid-template-columns:1fr}
 }

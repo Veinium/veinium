@@ -46,7 +46,7 @@
     <thead><tr><th>#</th><th>Address</th><th class="r">Balance</th><th class="r hide-sm">Share</th></tr></thead>
     <tbody>
     {{range .Rich}}
-      <tr><td>{{.Rank}}</td><td><a class="mono addr" href="/address/{{.Address}}">{{.Address}}</a></td><td class="r gold mono">{{vnm .Balance}}</td><td class="r hide-sm">{{pct .Pct}}%</td></tr>
+      <tr><td>{{.Rank}}</td><td class="addr-cell"><a class="mono addr" href="/address/{{.Address}}" title="{{.Address}}">{{.Address}}</a></td><td class="r gold mono nowrap">{{vnm .Balance}}</td><td class="r hide-sm">{{pct .Pct}}%</td></tr>
     {{else}}
       <tr><td colspan="4" class="muted">No balance indexed yet.</td></tr>
     {{end}}
