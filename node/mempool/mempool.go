@@ -305,11 +305,16 @@ func (m *Mempool) accept(tx *types.Tx) (*TxDesc, error) {
 	if err != nil {
 		return nil, err
 	}
+	// At most maxVerifiers transactions are verified at once, so transactions sent through many connections
+	// cannot occupy every core (before signatures left the lock, the lock held this to one).
+	verifySlots <- struct{}{}
 	for i := range tx.Inputs {
 		if err := consensus.VerifyP2PKH(tx, i, res.scripts[i]); err != nil {
+			<-verifySlots
 			return nil, fmt.Errorf("mandatory-script-verify-flag-failed: input %d: %v", i, err)
 		}
 	}
+	<-verifySlots
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	// The pool or the chain may have changed while the signatures were checked: resolve again and require the
@@ -337,6 +342,11 @@ func (m *Mempool) accept(tx *types.Tx) (*TxDesc, error) {
 	}
 	return d, nil
 }
+
+// maxVerifiers bounds the transactions whose signatures are being verified at the same time, process-wide.
+const maxVerifiers = 2
+
+var verifySlots = make(chan struct{}, maxVerifiers)
 
 // resolved is what accept learns about a transaction's inputs without checking any signature.
 type resolved struct {
