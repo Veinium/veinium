@@ -67,6 +67,10 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
   validity rule. Regression test: `TestFinalityFloor`.
 
 ### Fixed
+- **wallet (Windows): "Browse…" on the backup page closed the wallet.** The "Save as" dialog's file filter was
+  built with syscall.StringToUTF16, which panics on the NUL separators the filter needs, and the panic ran in the
+  dialog goroutine. The filter is now built unit by unit, and a default file name holding a NUL gives an empty
+  name instead of a crash.
 - **node: a node one release behind a rule change banned its peers, looked healthy, and stayed stuck after the
   upgrade** (reported in GitHub issue 16). Three changes:
   - `banlist.json` records the release that wrote it. Bans written by another release are dropped at start,

@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"runtime"
 	"syscall"
+	"unicode/utf16"
 	"unsafe"
 )
 
@@ -85,8 +86,8 @@ func saveDialog(title, defaultName string) (string, error) {
 		procCoInitializeEx.Call(0, 0x2) // COINIT_APARTMENTTHREADED
 		defer procCoUninitialize.Call()
 		buf := make([]uint16, 4096)
-		copy(buf, syscall.StringToUTF16(defaultName))
-		filter := syscall.StringToUTF16("Wallet backup (*.dat)\x00*.dat\x00All files\x00*.*\x00")
+		copy(buf[:len(buf)-1], utf16z(defaultName)) // the last unit stays NUL whatever the name's length
+		filter := dialogFilter("Wallet backup (*.dat)", "*.dat", "All files", "*.*")
 		t, _ := syscall.UTF16PtrFromString(title)
 		ext, _ := syscall.UTF16PtrFromString("dat")
 		ofn := openFileName{lpstrFilter: &filter[0], nFilterIndex: 1, lpstrFile: &buf[0], nMaxFile: uint32(len(buf)),
@@ -102,4 +103,25 @@ func saveDialog(title, defaultName string) (string, error) {
 	}()
 	r := <-ch
 	return r.p, r.err
+}
+
+// utf16z is s as a NUL-terminated UTF-16 string, or an empty one if s holds a NUL (syscall.StringToUTF16 panics
+// on that).
+func utf16z(s string) []uint16 {
+	b, err := syscall.UTF16FromString(s)
+	if err != nil {
+		return []uint16{0}
+	}
+	return b
+}
+
+// dialogFilter builds an OPENFILENAME filter: each string NUL-terminated, the list ending in one more NUL. The
+// separators are written here, not inside a Go string, because syscall.StringToUTF16 panics on a NUL.
+func dialogFilter(parts ...string) []uint16 {
+	var f []uint16
+	for _, p := range parts {
+		f = append(f, utf16.Encode([]rune(p))...)
+		f = append(f, 0)
+	}
+	return append(f, 0)
 }
