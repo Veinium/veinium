@@ -521,6 +521,7 @@ func tagString(t [8]byte) string {
 // processed when their parent arrives. Returns nil (accepted: on the main chain or stored on a side branch),
 // ErrOrphan, ErrDuplicate, ErrKnownInvalid or a *RuleError.
 func (c *Chain) ProcessBlock(b *types.Block) error {
+	c.prewarmRandomX(b) // RandomX parent hash with a resident seed cache: computed before taking c.mu
 	c.mu.Lock()
 	err := c.processBlock(b)
 	if err == nil {

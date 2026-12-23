@@ -97,7 +97,8 @@ type Server struct {
 	outbound  map[string]*Peer // dial address -> peer
 	bans      map[string]time.Time
 	rxMu      sync.Mutex
-	rxSrc     map[string]*rxSource // unknown randomx seed keys per source network (admitRandomXKey)
+	rxSrc     map[string]*rxSource   // unknown randomx seed keys per source network (admitRandomXKey)
+	rxBad     map[string]*rxBadGroup // failed randomx parent PoW per wide network (randomXGroupMuted)
 	addrs     map[string]*addrInfo
 	addrDirty bool
 	lastSeed  time.Time
@@ -1667,7 +1668,15 @@ func (p *Peer) onBlock(b *types.Block) {
 			return
 		}
 	}
+	isRX := b.Header.Algo() == types.AlgoRandomX && b.Header.IsAuxPow()
+	if isRX && p.randomXGroupMuted() {
+		p.requestBlocks()
+		return
+	}
 	err := p.s.chain.ProcessBlock(b)
+	if isRX && err != nil && errors.Is(err, consensus.ErrAuxParentPow) {
+		p.noteRandomXBadPow()
+	}
 	switch {
 	case err == nil:
 	case errors.Is(err, chain.ErrDuplicate), errors.Is(err, chain.ErrRandomXDeferred), errors.Is(err, chain.ErrLightDeferred):
@@ -1700,6 +1709,98 @@ type rxSource struct {
 }
 
 const maxRXSources = 4096
+
+// Failed RandomX parent PoW per wide network (node policy, no verdict change). A junk proof costs the node one
+// RandomX hash (~0.26 s of one core) before its sender is banned, and a ban covers one IPv4 address or one IPv6
+// /64: a holder of an IPv6 /48 has 65,536 of those. Past RandomXBadPowPerGroup failures within RandomXBadPowWindow
+// from one IPv4 /24 or IPv6 /48, randomx blocks from that network are dropped unverified (no work, no ban) for
+// RandomXBadPowMute. Inbound peers only, for both the count and the mute: the sender of junk proofs has to
+// connect to us, while sync depends on the outbound peers the node chose, so an attacker sharing a hosting range
+// with a seed or pool node cannot cut the node off from it. An honest inbound peer in a muted range loses relay of
+// its randomx blocks for that hour (the node gets them from its other peers); a dropped block is not requested
+// again from that peer (requestBlocks only takes hashes still queued), so there is no request/drop loop.
+const (
+	RandomXBadPowPerGroup = 4
+	RandomXBadPowWindow   = 10 * time.Minute
+	RandomXBadPowMute     = time.Hour
+	maxRXBadGroups        = 4096
+)
+
+type rxBadGroup struct {
+	fails      []time.Time
+	mutedUntil time.Time
+}
+
+// wideGroup is the network a failed-PoW budget is shared by: an IPv4 /24 or an IPv6 /48.
+func wideGroup(host string) string {
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return host
+	}
+	if v4 := ip.To4(); v4 != nil {
+		return v4.Mask(net.CIDRMask(24, 32)).String() + "/24"
+	}
+	return ip.Mask(net.CIDRMask(48, 128)).String() + "/48"
+}
+
+// randomXGroupMuted reports whether randomx blocks from p (an inbound peer) are being dropped unverified.
+func (p *Peer) randomXGroupMuted() bool {
+	host := hostOf(p.addr)
+	if !p.inbound || isLoopback(host) {
+		return false
+	}
+	s := p.s
+	s.rxMu.Lock()
+	defer s.rxMu.Unlock()
+	g := s.rxBad[wideGroup(host)]
+	return g != nil && time.Now().Before(g.mutedUntil)
+}
+
+// noteRandomXBadPow records a failed randomx parent PoW from p's wide network (inbound peers only).
+func (p *Peer) noteRandomXBadPow() {
+	host := hostOf(p.addr)
+	if !p.inbound || isLoopback(host) {
+		return
+	}
+	now := time.Now()
+	key := wideGroup(host)
+	s := p.s
+	s.rxMu.Lock()
+	defer s.rxMu.Unlock()
+	if s.rxBad == nil {
+		s.rxBad = map[string]*rxBadGroup{}
+	}
+	if len(s.rxBad) >= maxRXBadGroups {
+		for k, v := range s.rxBad {
+			if now.After(v.mutedUntil) && (len(v.fails) == 0 || now.Sub(v.fails[len(v.fails)-1]) > RandomXBadPowWindow) {
+				delete(s.rxBad, k)
+			}
+		}
+		for k := range s.rxBad {
+			if len(s.rxBad) < maxRXBadGroups {
+				break
+			}
+			delete(s.rxBad, k)
+		}
+	}
+	g := s.rxBad[key]
+	if g == nil {
+		g = &rxBadGroup{}
+		s.rxBad[key] = g
+	}
+	kept := g.fails[:0]
+	for _, t := range g.fails {
+		if now.Sub(t) <= RandomXBadPowWindow {
+			kept = append(kept, t)
+		}
+	}
+	g.fails = append(kept, now)
+	if len(g.fails) > RandomXBadPowPerGroup {
+		g.mutedUntil = now.Add(RandomXBadPowMute)
+		g.fails = g.fails[:0]
+		s.log.Printf("p2p: randomx blocks from %s dropped for %s (more than %d failed parent PoW in %s)", key, RandomXBadPowMute, RandomXBadPowPerGroup, RandomXBadPowWindow)
+	}
+}
 
 // admitRandomXKey records an unknown seed key offered by p; false = drop the block (no RandomX work).
 func (p *Peer) admitRandomXKey(seed types.Hash, class chain.RandomXClass) bool {

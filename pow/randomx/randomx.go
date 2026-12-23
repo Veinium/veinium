@@ -161,6 +161,21 @@ func Hash(key, input []byte) [HashSize]byte {
 	return s.hash(c, input)
 }
 
+// HashIfCached is Hash when the cache of key is resident and never builds one: ok is false on a miss. Callers
+// that may run outside the node's seed-key admission policy (node/chain prewarmRandomX) use it so an unknown or
+// evicted key costs nothing there.
+func HashIfCached(key, input []byte) (h [HashSize]byte, ok bool) {
+	cacheMu.Lock()
+	c := lookupLocked(key)
+	cacheMu.Unlock()
+	if c == nil {
+		return h, false
+	}
+	s := getVM()
+	defer putVM(s)
+	return s.hash(c, input), true
+}
+
 // dropCaches empties the LRU (tests).
 func dropCaches() {
 	cacheMu.Lock()

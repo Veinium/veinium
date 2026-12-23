@@ -328,3 +328,42 @@ func (c *Chain) randomXPowError(h types.Hash, err error) error {
 	c.rx.stats.BadPowAfterBuild++
 	return ruleErr(100, fmt.Errorf("block %s header rejected after a RandomX seed cache build: %w", h, err))
 }
+
+// RandomXPrewarmSlots bounds the RandomX parent hashes computed before the chain lock (prewarmRandomX), each about
+// 0.26 s of one core, so peers sending randomx blocks cannot take every core either.
+const RandomXPrewarmSlots = 2
+
+var rxPrewarmSem = make(chan struct{}, RandomXPrewarmSlots)
+
+// prewarmRandomX computes, without c.mu, the RandomX parent hash of a randomx AuxPoW block whose seed cache is
+// resident, so processBlock finds it memoized and a junk proof no longer holds the chain lock for a hash. Node
+// policy only: no verdict changes (consensus.PrewarmRandomXPow), and no seed cache is ever built here, so unknown
+// keys still go through randomXAdmit's budget and deferral under the lock. The cheap rules that reject a block
+// before any PoW work today (duplicate, known invalid, orphan, bits/time, AuxPoW contextual) are checked first under
+// the read lock, so a block that costs nothing today costs nothing here either.
+func (c *Chain) prewarmRandomX(b *types.Block) {
+	h := &b.Header
+	if h.Algo() != types.AlgoRandomX || !h.IsAuxPow() || b.AuxPow == nil {
+		return
+	}
+	seed, err := consensus.MoneroSeedKey(b.AuxPow)
+	if err != nil || !consensus.RandomXHasCache(seed) {
+		return
+	}
+	now := c.Now()
+	c.mu.RLock()
+	hash := b.Hash()
+	_, orphan := c.orphans[hash]
+	idx := c.cc.Get(hash)
+	prev := c.cc.Get(h.PrevBlock)
+	cheap := !orphan && (idx == nil || (!idx.IsInvalid() && !idx.HaveData())) && prev != nil && !prev.IsInvalid() &&
+		consensus.CheckHeaderContextual(h, prev, c.p, now) == nil &&
+		consensus.CheckAuxContextual(h, b.AuxPow, prev, c.p) == nil
+	c.mu.RUnlock()
+	if !cheap {
+		return
+	}
+	rxPrewarmSem <- struct{}{}
+	defer func() { <-rxPrewarmSem }()
+	consensus.PrewarmRandomXPow(h, b.AuxPow, c.p)
+}

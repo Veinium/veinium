@@ -7,6 +7,15 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
 ## [Unreleased]
 
 ### Security
+- **node: a RandomX block with a fake proof held the chain lock for a full RandomX hash** (found in an internal
+  review, 2026-12-23). With its seed key already cached, a block with a junk parent proof cost the node one
+  light-mode RandomX hash (about 0.26 s) while holding the chain lock, and only then was its sender banned. A ban
+  covers one IPv4 address or one IPv6 /64, so a holder of an IPv6 /48 could keep stalling block processing. Now
+  that hash is computed before the lock (at most two at a time, never building a seed cache, after the same cheap
+  checks as before), and past four failed RandomX proofs in 10 minutes from inbound peers of one IPv4 /24 or
+  IPv6 /48, randomx blocks from inbound peers of that network are dropped unverified for one hour (outbound peers,
+  the node's sync path, are never muted). Node policy only: no consensus change, the same
+  blocks are accepted and refused.
 - **node: a refused transaction could still cost the node its full signature checks, under the pool lock** (found in
   an internal review, 2026-12-23). The pool verified the signature of each input before it knew whether the
   transaction conflicted, missed an input or paid too little, and it held its lock while doing so. The signature
