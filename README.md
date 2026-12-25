@@ -1,5 +1,7 @@
 # Veinium (VNM)
 
+[![Telegram chat](https://img.shields.io/badge/Telegram-chat-26A5E4?logo=telegram&logoColor=white)](https://t.me/veinium_chat) [![Telegram news](https://img.shields.io/badge/Telegram-news-26A5E4?logo=telegram&logoColor=white)](https://t.me/veinium_vnm) [![X](https://img.shields.io/badge/X-@veinium__vnm-000000?logo=x&logoColor=white)](https://x.com/veinium_vnm) [![Website](https://img.shields.io/badge/web-veinium.org-C9A227)](https://veinium.org)
+
 **Mine what you want, earn VNM too, and help protect small chains against 51 % attacks.**
 
 Veinium is a proof-of-work cryptocurrency written in pure Go. Its blocks are secured by several proof-of-work
