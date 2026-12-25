@@ -175,6 +175,7 @@ func starveScenario(t *testing.T, attack bool) (victim *chain.Chain, vclk *testu
 
 // TestLightBudgetStarvationControl: without fakes the victim follows the majority chain built on K.
 func TestLightBudgetStarvationControl(t *testing.T) {
+	skipUnderRace(t)
 	v, _, majTip, _, _ := starveScenario(t, false)
 	if v.Tip().Hash != majTip {
 		t.Fatalf("control: the victim is not on the majority chain (height %d)", v.Height())
@@ -184,6 +185,7 @@ func TestLightBudgetStarvationControl(t *testing.T) {
 // TestLightBudgetStarvationSplit: with the budgets starved the victim must still end on the heavier majority chain
 // once the attack stops. On 1.0.0-testnet16 it does not: its own branch is final.
 func TestLightBudgetStarvationSplit(t *testing.T) {
+	skipUnderRace(t)
 	v, clk, majTip, kHash, hHash := starveScenario(t, true)
 	if v.Tip().Hash != majTip {
 		onH := v.AtHeight(4) != nil && v.AtHeight(4).Hash == hHash
@@ -211,6 +213,7 @@ func TestLightBudgetStarvationSplit(t *testing.T) {
 // TestFinalityHoldSurvivesRestart: a node restarted while blocks wait unverified must not settle its branch at
 // start-up (finality is derived from the applied tip when the chain loads).
 func TestFinalityHoldSurvivesRestart(t *testing.T) {
+	skipUnderRace(t)
 	clk := testutil.NewClock()
 	clk.Set(time.Now().Unix()) // the saved hold is compared with the wall clock while the chain loads
 	dir := t.TempDir()

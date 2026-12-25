@@ -1243,7 +1243,7 @@ func (s *Server) runMine(id int, algo, addr string) {
 		s.job.State, s.job.Error = "error", "no block produced"
 	default:
 		s.job.State, s.job.Hash, s.job.Height = "done", hashes[0], height
-		s.cfg.Log.Printf("mined block %d %q (%s)", height, hashes[0], algo)
+		s.cfg.Log.Printf("mined block %d", height) // the hash and the algorithm come from outside this process: the page shows them, the log does not
 	}
 }
 

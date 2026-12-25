@@ -359,7 +359,7 @@ func (ix *Index) Recent(n int, from int64) []BlockMeta {
 	if int64(n) > from+1 {
 		n = int(from + 1)
 	}
-	out := make([]BlockMeta, 0, n)
+	var out []BlockMeta // grown by append: no allocation sized from a request value
 	for h := from; h >= 0 && len(out) < n; h-- {
 		out = append(out, ix.metas[h])
 	}
