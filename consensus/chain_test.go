@@ -2,9 +2,9 @@ package consensus
 
 import (
 	"errors"
+	"github.com/Veinium/veinium/pow"
 	"math/big"
 	"testing"
-	"github.com/Veinium/veinium/pow"
 
 	"github.com/Veinium/veinium/core/types"
 )
