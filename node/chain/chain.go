@@ -45,6 +45,10 @@ func ruleErr(ban int, err error) error { return &RuleError{Err: err, Ban: ban} }
 // is never marked invalid; the operator must fix the disk and restart.
 var ErrStorage = errors.New("chain: storage error")
 
+// ErrOutOfSync: the applied chain (UTXO set) is behind the consensus tip, which happens after a storage error. Like
+// ErrStorage it says nothing about the block being processed.
+var ErrOutOfSync = errors.New("chain: applied chain behind the consensus tip")
+
 func BanScore(err error) int {
 	var re *RuleError
 	if errors.As(err, &re) {
@@ -364,7 +368,9 @@ func (c *Chain) apply(disc, conn []*consensus.BlockIndex) (*consensus.BlockIndex
 			if c.tip() == idx || (idx.Height < int64(len(c.main)) && c.main[idx.Height] == idx) {
 				continue // already applied
 			}
-			return idx, fmt.Errorf("block %s does not extend the applied tip", idx.Hash)
+			// This describes the node's own state (the applied chain is behind the consensus tip, as after a
+			// storage error), not the block: nil block = never invalidated, never a ban.
+			return nil, fmt.Errorf("%w: block %s does not extend the applied tip", ErrOutOfSync, idx.Hash)
 		}
 		b, err := c.st.GetBlock(idx.Hash)
 		if err != nil {
@@ -653,6 +659,15 @@ func (c *Chain) processBlock(b *types.Block) error {
 	}
 	if err := c.st.PutBlock(b, meta); err != nil {
 		return fmt.Errorf("store block: %w", err)
+	}
+	// After a storage error the consensus tip can be ahead of the applied chain. Connect would then hand back only
+	// the new block, which cannot extend the applied tip. Catch up first; while that fails, the block stays stored
+	// and nothing is invalidated. Reported by hypothesis-next, 2026-12-24.
+	if c.cc.Tip() != c.tip() {
+		if serr := c.syncToConsensus(); serr != nil {
+			c.Log.Printf("chain: FATAL applied chain behind the consensus tip: %v", serr)
+			return serr
+		}
 	}
 	disc, conn, cerr := c.cc.Connect(idx)
 	failed, aerr := c.apply(disc, conn)

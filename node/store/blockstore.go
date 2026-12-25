@@ -161,6 +161,10 @@ type BlockStore struct {
 	handles map[string]*os.File
 	cur     uint32 // current blk file for appends
 	pruned  int64  // highest height whose data may have been pruned (-1 none)
+
+	// FailPutUndo, when set, is asked before each undo write and its error is returned in place of the write.
+	// Tests use it to simulate a disk fault; it is never set in production.
+	FailPutUndo func(types.Hash) error
 }
 
 // OpenBlockStore opens (or creates) the store in dir with default options and performs crash recovery.
@@ -468,6 +472,11 @@ func (s *BlockStore) PutUndo(h types.Hash, undo []byte) error {
 	}
 	if m.Has(StatusPruned) {
 		return ErrPruned
+	}
+	if s.FailPutUndo != nil {
+		if err := s.FailPutUndo(h); err != nil {
+			return err
+		}
 	}
 	f := s.fi(m.Data.File)
 	pos, err := s.appendPayload("rev", m.Data.File, &f.revEnd, undo)
