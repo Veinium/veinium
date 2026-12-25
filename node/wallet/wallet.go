@@ -489,9 +489,8 @@ func (w *Wallet) open(pass []byte) ([]byte, error) {
 	if err != nil || len(seed) != 32 {
 		return nil, ErrBadPassphrase
 	}
-	if len(w.byIdx) > 0 && string(deriveKey(seed, 0).pub) != string(w.byIdx[0].pub) {
-		return nil, errors.New("wallet: decrypted seed does not match the key pool")
-	}
+	// The seed is authenticated by the passphrase (AES-GCM). The public keys stored beside it are not: callers
+	// compare them with the seed (checkPoolLocked), key 0 included, and repair the file on a mismatch.
 	return seed, nil
 }
 

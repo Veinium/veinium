@@ -115,3 +115,55 @@ func TestKeypoolTamperCaughtAtUnlock(t *testing.T) {
 		t.Error("the attacker's key is still in wallet.dat")
 	}
 }
+
+// A modified key 0 goes through the same repair: it used to fail every unlock with a generic error, and the
+// wallet could not be opened until the file was fixed by hand. A wrong passphrase is still just that.
+// Noted by cezo484 in his review of the fix above.
+func TestKeypoolTamperFirstKeyIsRepaired(t *testing.T) {
+	dir := t.TempDir()
+	e := openEnv(t, dir, testutil.NewClock())
+	defer func() { e.close() }()
+	if err := e.w.Encrypt("correct horse"); err != nil {
+		t.Fatal(err)
+	}
+	e.w.Close()
+	priv, err := secp256k1.GeneratePrivateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	evil := hex.EncodeToString(priv.PubKey().SerializeCompressed())
+	path := filepath.Join(dir, "wallet.dat")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fd map[string]any
+	if err := json.Unmarshal(raw, &fd); err != nil {
+		t.Fatal(err)
+	}
+	fd["pubkeys"].([]any)[0] = evil
+	if raw, err = json.Marshal(fd); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if e.w, err = wallet.Open(dir, e.c, pool{e.mp}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.w.Unlock("wrong", time.Minute); !errors.Is(err, wallet.ErrBadPassphrase) {
+		t.Fatalf("wrong passphrase on a tampered file: want ErrBadPassphrase, got %v", err)
+	}
+	if raw, _ = os.ReadFile(path); !bytes.Contains(raw, []byte(evil)) {
+		t.Fatal("a wrong passphrase rewrote wallet.dat")
+	}
+	if err := e.w.Unlock("correct horse", time.Minute); !errors.Is(err, wallet.ErrKeypoolTampered) {
+		t.Fatalf("first unlock: want ErrKeypoolTampered, got %v", err)
+	}
+	if err := e.w.Unlock("correct horse", time.Minute); err != nil {
+		t.Fatalf("unlock of the repaired pool: %v", err)
+	}
+	if raw, _ = os.ReadFile(path); bytes.Contains(raw, []byte(evil)) {
+		t.Fatal("the foreign key 0 is still in wallet.dat")
+	}
+}
