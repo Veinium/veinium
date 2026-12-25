@@ -158,11 +158,10 @@ func (t *wtx) rec() histRec {
 
 func frame(r histRec) []byte {
 	p, _ := json.Marshal(r)
-	b := make([]byte, 8+len(p))
+	b := make([]byte, 8, 512)
 	binary.LittleEndian.PutUint32(b, uint32(len(p)))
 	binary.LittleEndian.PutUint32(b[4:], crc32.ChecksumIEEE(p))
-	copy(b[8:], p)
-	return b
+	return append(b, p...)
 }
 
 func (h *history) tipRec() histRec {

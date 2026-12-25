@@ -1157,10 +1157,16 @@ func (s *Server) handleGenerate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
+	// The name used from here on is one of these constants, never the request's own string (it ends up in the log).
 	switch req.Algo {
 	case "", "auto":
 		req.Algo = "auto"
-	case "sha256d", "scrypt", "kawpow":
+	case "sha256d":
+		req.Algo = "sha256d"
+	case "scrypt":
+		req.Algo = "scrypt"
+	case "kawpow":
+		req.Algo = "kawpow"
 	default:
 		s.fail(w, invalid("invalid_algo", "unknown algorithm"))
 		return
@@ -1237,7 +1243,7 @@ func (s *Server) runMine(id int, algo, addr string) {
 		s.job.State, s.job.Error = "error", "no block produced"
 	default:
 		s.job.State, s.job.Hash, s.job.Height = "done", hashes[0], height
-		s.cfg.Log.Printf("mined block %d %s (%s)", height, hashes[0], algo)
+		s.cfg.Log.Printf("mined block %d %q (%s)", height, hashes[0], algo)
 	}
 }
 

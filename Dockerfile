@@ -9,10 +9,9 @@
 # for RPC on 0.0.0.0 inside the container (cookie auth, /data/.cookie): never publish the RPC port to the internet.
 # See docker-compose.yml for node + explorer and docs/running-a-node.md.
 
-ARG GO_VERSION=1.27
-ARG ALPINE_VERSION=3.23
-
-FROM golang:${GO_VERSION}-alpine AS build
+# Base images are pinned by digest, so the same Dockerfile always builds on the same bytes. Dependabot proposes the
+# new digest when a tag moves (.github/dependabot.yml, ecosystem docker).
+FROM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
 WORKDIR /src
 ENV CGO_ENABLED=0 GOFLAGS=-p=1 GOTOOLCHAIN=local
 COPY go.mod go.sum ./
@@ -27,7 +26,7 @@ RUN set -eux; \
     done; \
     /out/veiniumd -version
 
-FROM alpine:${ALPINE_VERSION}
+FROM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
 ARG VERSION=1.0.0-dev
 LABEL org.opencontainers.image.title="Veinium" \
       org.opencontainers.image.description="Veinium (VNM) full node, RPC client and block explorer" \

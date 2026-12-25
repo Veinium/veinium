@@ -258,7 +258,7 @@ func readFrame(r io.Reader) (*BlockRec, int64, error) {
 		return nil, 0, err
 	}
 	n := binary.LittleEndian.Uint32(hdr[:4])
-	if n == 0 || n > 64<<20 {
+	if n == 0 || n > maxRecordSize {
 		return nil, 0, ErrBadRecord
 	}
 	// Read through a limit instead of allocating n up front: a corrupt length field costs what the file holds, not
@@ -336,7 +336,14 @@ func (ix *Index) HeightOf(hash string) (int64, bool) {
 	return h, ok
 }
 
-// Recent returns up to n metas from the tip downwards.
+// maxRecordSize is the largest record the index file may hold: the reader refuses a longer one, so the writer must
+// never produce it.
+const maxRecordSize = 64 << 20
+
+// maxRecent bounds one Recent call, whatever the caller asks for.
+const maxRecent = 1000
+
+// Recent returns up to n metas (at most maxRecent) from the tip downwards.
 func (ix *Index) Recent(n int, from int64) []BlockMeta {
 	ix.mu.RLock()
 	defer ix.mu.RUnlock()
@@ -346,8 +353,11 @@ func (ix *Index) Recent(n int, from int64) []BlockMeta {
 	if n < 0 {
 		n = 0
 	}
-	if n > len(ix.metas) {
-		n = len(ix.metas)
+	if n > maxRecent {
+		n = maxRecent
+	}
+	if int64(n) > from+1 {
+		n = int(from + 1)
 	}
 	out := make([]BlockMeta, 0, n)
 	for h := from; h >= 0 && len(out) < n; h-- {
@@ -630,10 +640,13 @@ func (ix *Index) Append(rec *BlockRec) error {
 	if len(ix.metas) > 0 && rec.Prev != ix.metas[len(ix.metas)-1].Hash {
 		return fmt.Errorf("index: block %d does not extend the indexed tip", rec.Height)
 	}
-	frame := make([]byte, 8+len(payload))
+	if len(payload) > maxRecordSize {
+		return fmt.Errorf("index: block %d record is %d bytes, over the %d limit", rec.Height, len(payload), maxRecordSize)
+	}
+	frame := make([]byte, 8, 4096)
 	binary.LittleEndian.PutUint32(frame[:4], uint32(len(payload)))
 	binary.LittleEndian.PutUint32(frame[4:8], crc32.ChecksumIEEE(payload))
-	copy(frame[8:], payload)
+	frame = append(frame, payload...)
 	if _, err := ix.f.WriteAt(frame, ix.end); err != nil {
 		_ = ix.f.Truncate(ix.end)
 		return err
