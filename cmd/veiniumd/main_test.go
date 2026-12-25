@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"vein/node"
+	"github.com/Veinium/veinium/node"
 )
 
 func TestParseArgsConfAndOverride(t *testing.T) {

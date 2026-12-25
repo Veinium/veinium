@@ -5,8 +5,8 @@ import (
 	"context"
 	"testing"
 
-	"vein/consensus"
-	"vein/core/types"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/core/types"
 )
 
 // The tools are written independently of consensus/; these tests pin both implementations together.

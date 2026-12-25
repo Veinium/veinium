@@ -20,8 +20,8 @@ import (
 	"strings"
 	"time"
 
-	"vein/internal/version"
-	"vein/node"
+	"github.com/Veinium/veinium/internal/version"
+	"github.com/Veinium/veinium/node"
 )
 
 func main() {

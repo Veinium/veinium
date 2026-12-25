@@ -21,7 +21,7 @@ ARG VERSION=1.0.0-dev
 RUN set -eux; \
     for c in veiniumd veinium-cli veinium-explorer; do \
         go build -trimpath -buildvcs=false \
-            -ldflags "-s -w -buildid= -X vein/internal/version.Version=${VERSION}" \
+            -ldflags "-s -w -buildid= -X github.com/Veinium/veinium/internal/version.Version=${VERSION}" \
             -o /out/$c ./cmd/$c; \
     done; \
     /out/veiniumd -version

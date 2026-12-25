@@ -1,4 +1,4 @@
-module vein
+module github.com/Veinium/veinium
 
 go 1.27.5
 

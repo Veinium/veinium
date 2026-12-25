@@ -8,7 +8,7 @@ import (
 	"encoding/hex"
 	"testing"
 
-	"vein/pow/x11/nistkat"
+	"github.com/Veinium/veinium/pow/x11/nistkat"
 )
 
 func TestShortMsgKAT512(t *testing.T) {

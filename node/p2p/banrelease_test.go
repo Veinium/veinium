@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"vein/node"
-	"vein/node/internal/testutil"
+	"github.com/Veinium/veinium/node"
+	"github.com/Veinium/veinium/node/internal/testutil"
 )
 
 // Bans written by another release are dropped at start: a node that was behind a rule change bans honest peers

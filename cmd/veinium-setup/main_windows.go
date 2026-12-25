@@ -21,7 +21,7 @@ import (
 	"syscall"
 	"unsafe"
 
-	"vein/internal/version"
+	"github.com/Veinium/veinium/internal/version"
 )
 
 //go:embed payload

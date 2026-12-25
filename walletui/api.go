@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"vein/internal/qr"
+	"github.com/Veinium/veinium/internal/qr"
 )
 
 const (

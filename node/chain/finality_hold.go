@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"vein/consensus"
+	"github.com/Veinium/veinium/consensus"
 )
 
 // Finality hold (private report GHSA-2jxp-w4gf-v8jh, 2026-12-24).

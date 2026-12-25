@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"vein/core/types"
-	"vein/pow"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/pow"
 )
 
 // The tools' parent PoW must agree with pow.Hash (what the node validates with).

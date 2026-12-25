@@ -6,8 +6,8 @@ import (
 	"reflect"
 	"testing"
 
-	"vein/consensus"
-	"vein/core/types"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/core/types"
 )
 
 // Fuzz targets for the P2P wire format: framing and every payload decoder. Seeds: real encodings of each message

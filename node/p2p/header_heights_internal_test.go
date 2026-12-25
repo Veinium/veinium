@@ -3,7 +3,7 @@ package p2p
 import (
 	"testing"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 // Header heights are per peer (2026-12-20 review): a peer flooding free headers of merged-mined blocks must not

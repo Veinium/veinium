@@ -3,7 +3,7 @@ package consensus
 import (
 	"testing"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 // Below FiroPowMinParentFrom the firopow parent epoch must not depend on the parent height recorded for an earlier

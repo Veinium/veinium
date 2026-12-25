@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"math/big"
 
-	"vein/core/types"
-	"vein/pow/randomx"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/pow/randomx"
 )
 
 // Monero parents (algo randomx), SPEC §3.3. A compact proof (pow/randomx/DESIGN.md) mapped onto the AuxPow

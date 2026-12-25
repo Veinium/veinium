@@ -11,7 +11,7 @@ import (
 	"net"
 	"strconv"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 // Protocol constants.

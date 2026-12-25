@@ -5,7 +5,7 @@ import (
 	"encoding/binary"
 	"sync"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 // Expensive parent PoW (Equihash ~0.2 ms, RandomX light ~0.26 s) is verified once per AuxPoW and remembered: a

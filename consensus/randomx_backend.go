@@ -3,8 +3,8 @@ package consensus
 import (
 	"sync"
 
-	"vein/core/types"
-	"vein/pow/randomx"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/pow/randomx"
 )
 
 // RandomXBackend is the RandomX light-mode verifier used for Monero parents (SPEC §3.3): the hash, and the state of

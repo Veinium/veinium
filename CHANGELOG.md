@@ -6,6 +6,9 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
 
 ## [Unreleased]
 
+- build: the Go module path is now `github.com/Veinium/veinium`, the path of the public repository (it was `vein`). Every internal import and the `-X …/internal/version.Version` linker flag follow. No behaviour, consensus rule or file format changes.
+- docs: README and CONTRIBUTING state the Go version that `go.mod` requires (Go 1.27.5 or newer; they said 1.27). A test now fails when the module path differs from the repository path or when a document states another Go version than `go.mod`.
+
 ## [1.0.0-testnet17] - 2026-12-25
 
 Security release, recommended for every node and wallet. No consensus rule changes: a node on 1.0.0-testnet16

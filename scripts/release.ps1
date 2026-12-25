@@ -7,7 +7,7 @@
   The sources are exported from git (git archive <Ref>, line endings exactly as committed), so uncommitted
   changes never end up in a release and the result does not depend on the checkout directory.
   Every binary is built with CGO_ENABLED=0, -trimpath, -buildvcs=false and
-  -ldflags "-s -w -buildid= -X vein/internal/version.Version=<version>" (+ -H windowsgui for the Windows wallet,
+  -ldflags "-s -w -buildid= -X github.com/Veinium/veinium/internal/version.Version=<version>" (+ -H windowsgui for the Windows wallet,
   + -X main.defaultNetwork=testnet for the wallet of a version containing "testnet").
   Archives (zip for Windows, tar.gz elsewhere) have sorted entries, one fixed mtime (SOURCE_DATE_EPOCH, default:
   commit time of <Ref>), owner 0/0 and fixed modes. SHA256SUMS lists every archive.
@@ -148,7 +148,7 @@ function Build-Release([string]$Dest) {
         $ext = $(if ($goos -eq "windows") { ".exe" } else { "" })
         $files = @()
         foreach ($c in $Commands) {
-            $ld = "-s -w -buildid= -X vein/internal/version.Version=$Version"
+            $ld = "-s -w -buildid= -X github.com/Veinium/veinium/internal/version.Version=$Version"
             if ($goos -eq "windows" -and $c -eq "veinium-wallet") { $ld += " -H windowsgui" }
             # Testnet packages: a double-clicked wallet opens testnet.
             if ($c -eq "veinium-wallet" -and $Version -match "testnet") { $ld += " -X main.defaultNetwork=testnet" }
@@ -178,7 +178,7 @@ function Build-Release([string]$Dest) {
                 Copy-Item $path $to
             }
             $setup = Join-Path $Dest "Veinium-Setup-$Version-windows-amd64.exe"
-            $ld = "-s -w -buildid= -H windowsgui -X vein/internal/version.Version=$Version"
+            $ld = "-s -w -buildid= -H windowsgui -X github.com/Veinium/veinium/internal/version.Version=$Version"
             Wait-FreeMemory
             Write-Host "  build $goos/$goarch veinium-setup"
             Set-GoEnv $goos $goarch

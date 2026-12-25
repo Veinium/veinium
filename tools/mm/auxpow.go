@@ -9,7 +9,7 @@ import (
 	"math/big"
 	"math/rand/v2"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 // Job is one Veinium aux block to merge-mine (from createauxblock).

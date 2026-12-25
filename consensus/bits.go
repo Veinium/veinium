@@ -4,7 +4,7 @@ import (
 	"errors"
 	"math/big"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 var (

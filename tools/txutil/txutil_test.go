@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"testing"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 func TestAddressRoundTrip(t *testing.T) {

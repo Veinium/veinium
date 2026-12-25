@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"vein/consensus"
-	"vein/core/types"
-	"vein/node/chain"
-	"vein/node/internal/testutil"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/node/chain"
+	"github.com/Veinium/veinium/node/internal/testutil"
 )
 
 // junkOrphan is a block on an unknown parent with an output script of pad bytes (no PoW: orphans are not checked).

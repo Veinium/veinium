@@ -4,10 +4,10 @@ import (
 	"errors"
 	"testing"
 
-	"vein/consensus"
-	"vein/core/types"
-	"vein/node/chain"
-	"vein/node/internal/testutil"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/node/chain"
+	"github.com/Veinium/veinium/node/internal/testutil"
 )
 
 // A disk fault while applying block N must not cost the node the next good block: N+1 has to end up on the main

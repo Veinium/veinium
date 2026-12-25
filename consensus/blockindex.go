@@ -4,7 +4,7 @@ import (
 	"math/big"
 	"sort"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 // BlockIndex is the in-memory node of the block tree (consensus/api.go contract + additions).

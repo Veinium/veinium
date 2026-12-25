@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"time"
 
-	"vein/internal/version"
+	"github.com/Veinium/veinium/internal/version"
 )
 
 // DNSSeeds lists the DNS seeds per network, asked when the address book is empty (a fresh install). One host serves

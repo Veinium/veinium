@@ -8,10 +8,10 @@ import (
 	"sort"
 	"strings"
 
-	"vein/core/types"
-	"vein/tools/loadtest"
-	"vein/tools/mergesim"
-	"vein/tools/rpc"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/tools/loadtest"
+	"github.com/Veinium/veinium/tools/mergesim"
+	"github.com/Veinium/veinium/tools/rpc"
 )
 
 // Mine merge-mines n accepted blocks on node, round-robin over algos (deterministic algo pattern: one pool

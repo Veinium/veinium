@@ -12,9 +12,9 @@ import (
 	"sort"
 	"time"
 
-	"vein/consensus"
-	"vein/core/types"
-	"vein/node/chain"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/node/chain"
 )
 
 const historyFile = "wallettx.dat"

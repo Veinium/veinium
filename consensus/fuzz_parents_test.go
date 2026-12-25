@@ -8,9 +8,9 @@ import (
 	"reflect"
 	"testing"
 
-	"vein/core/types"
-	"vein/pow/equihash"
-	"vein/pow/randomx"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/pow/equihash"
+	"github.com/Veinium/veinium/pow/randomx"
 )
 
 // Fuzz targets for every AuxPoW verification path (bitcoin80, kawpow, zcash, monero), transaction / header

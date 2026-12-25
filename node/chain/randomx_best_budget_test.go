@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"testing"
 
-	"vein/node/chain"
-	"vein/node/internal/testutil"
+	"github.com/Veinium/veinium/node/chain"
+	"github.com/Veinium/veinium/node/internal/testutil"
 )
 
 // Forged blocks on the best chain, each with a new seed key and a failing PoW, cost their sender no work. Each one

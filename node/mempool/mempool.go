@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"vein/consensus"
-	"vein/core/types"
-	"vein/node/store"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/node/store"
 )
 
 // Policy defaults.

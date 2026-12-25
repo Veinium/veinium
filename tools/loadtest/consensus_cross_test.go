@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"testing"
 
-	"vein/consensus"
-	"vein/core/types"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/core/types"
 )
 
 func TestCrossRewardWithConsensus(t *testing.T) {

@@ -3,7 +3,7 @@ package consensus
 import (
 	"testing"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 func TestEmissionEnvelope(t *testing.T) {

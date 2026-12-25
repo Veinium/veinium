@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"vein/core/types"
-	"vein/pow/equihash"
-	"vein/pow/randomx"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/pow/equihash"
+	"github.com/Veinium/veinium/pow/randomx"
 )
 
 // ---- Zcash-family parents: real blocks from pow/equihash/testdata (ZEC, Gemlink, LitecoinZ, BitcoinZ)

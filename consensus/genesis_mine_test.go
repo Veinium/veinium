@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 // TestMineGenesis re-mines the genesis blocks of every network (first valid nonce from 0) and prints the values

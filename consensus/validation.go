@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 var (

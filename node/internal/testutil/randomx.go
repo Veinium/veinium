@@ -5,9 +5,9 @@ import (
 	"sync"
 	"testing"
 
-	"vein/consensus"
-	"vein/core/types"
-	"vein/pow/randomx"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/pow/randomx"
 )
 
 // FakeRandomX is a RandomX backend for tests (consensus.SetRandomXBackendForTesting): Hash is sha256(key || input)

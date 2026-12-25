@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"vein/consensus"
-	"vein/core/types"
-	"vein/hd"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/hd"
 )
 
 const phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"

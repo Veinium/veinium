@@ -3,8 +3,8 @@ package p2p_test
 import (
 	"testing"
 
-	"vein/core/types"
-	"vein/node/mining"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/node/mining"
 )
 
 func solveBlock(t *testing.T, b *types.Block) {

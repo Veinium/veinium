@@ -9,7 +9,7 @@ import (
 	"github.com/decred/dcrd/dcrec/secp256k1/v4"
 	"github.com/decred/dcrd/dcrec/secp256k1/v4/ecdsa"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 func mustHex(t testing.TB, s string) []byte {

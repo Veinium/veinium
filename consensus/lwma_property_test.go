@@ -5,7 +5,7 @@ import (
 	"math/rand"
 	"testing"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 // TestNextBitsLWMAProperty: for random solvetimes (fast, slow, zero, negative, extreme) NextBits always matches the

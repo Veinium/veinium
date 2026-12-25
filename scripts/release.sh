@@ -16,7 +16,7 @@
 #   KEEP_WORK=1        keep the temporary work directory
 #
 # Every binary: CGO_ENABLED=0, -trimpath, -buildvcs=false,
-# -ldflags "-s -w -buildid= -X vein/internal/version.Version=<version>" (+ -H windowsgui for the Windows wallet,
+# -ldflags "-s -w -buildid= -X github.com/Veinium/veinium/internal/version.Version=<version>" (+ -H windowsgui for the Windows wallet,
 # + -X main.defaultNetwork=testnet for the wallet of a version containing "testnet").
 # One go build at a time (GOFLAGS=-p=1), GOMAXPROCS=4 and GOMEMLIMIT=1500MiB unless already set.
 set -euo pipefail
@@ -137,7 +137,7 @@ build_release() {
 		[ "$goos" = windows ] && ext=".exe"
 		local files=()
 		for c in $COMMANDS; do
-			ld="-s -w -buildid= -X vein/internal/version.Version=$VERSION"
+			ld="-s -w -buildid= -X github.com/Veinium/veinium/internal/version.Version=$VERSION"
 			[ "$goos" = windows ] && [ "$c" = veinium-wallet ] && ld="$ld -H windowsgui"
 			# Testnet packages: a double-clicked wallet opens testnet.
 			case "$c:$VERSION" in veinium-wallet:*testnet*) ld="$ld -X main.defaultNetwork=testnet" ;; esac

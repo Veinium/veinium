@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"vein/consensus"
-	"vein/core/types"
-	"vein/node/chain"
-	"vein/node/mempool"
-	"vein/node/mining"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/node/chain"
+	"github.com/Veinium/veinium/node/mempool"
+	"github.com/Veinium/veinium/node/mining"
 )
 
 // BlockStep is how far the virtual clock advances per mined block (2 alternating algos * 90 s = 180 s per algo,

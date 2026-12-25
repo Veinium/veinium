@@ -13,8 +13,8 @@ import (
 	"strings"
 	"syscall"
 
-	"vein/internal/version"
-	"vein/node"
+	"github.com/Veinium/veinium/internal/version"
+	"github.com/Veinium/veinium/node"
 )
 
 type multiFlag []string

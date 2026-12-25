@@ -3,9 +3,9 @@ package chain_test
 import (
 	"testing"
 
-	"vein/consensus"
-	"vein/core/types"
-	"vein/node/internal/testutil"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/node/internal/testutil"
 )
 
 // Regression test for Mehmet's report of 2026-12-23: after a bulk-connected branch loses its invalid last block,

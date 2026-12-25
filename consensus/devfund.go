@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 // Protocol development fund (SPEC §6.1): every block with a non-zero subsidy S, at or above the network's

@@ -26,7 +26,7 @@ import (
 	"strings"
 	"time"
 
-	"vein/consensus"
+	"github.com/Veinium/veinium/consensus"
 )
 
 //go:embed static

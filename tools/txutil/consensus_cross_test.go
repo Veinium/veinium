@@ -3,8 +3,8 @@ package txutil
 import (
 	"testing"
 
-	"vein/consensus"
-	"vein/core/types"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/core/types"
 )
 
 func TestCrossSighashAndVerify(t *testing.T) {

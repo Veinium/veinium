@@ -16,9 +16,9 @@ import (
 	"strings"
 	"time"
 
-	"vein/core/types"
-	"vein/tools/mergesim"
-	"vein/tools/rpc"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/tools/mergesim"
+	"github.com/Veinium/veinium/tools/rpc"
 )
 
 func main() {

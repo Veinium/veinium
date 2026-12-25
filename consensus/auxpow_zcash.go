@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"math/big"
 
-	"vein/core/types"
-	"vein/pow/equihash"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/pow/equihash"
 )
 
 // Zcash-family parents (algos equihash200, equihash144), SPEC §3.2:

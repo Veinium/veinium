@@ -4,7 +4,7 @@ import (
 	"math"
 	"testing"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 func TestParseRatesAndAlgos(t *testing.T) {

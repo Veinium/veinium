@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"vein/consensus"
-	"vein/node/wallet"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/node/wallet"
 )
 
 func TestParseAmountStrict(t *testing.T) {

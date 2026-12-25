@@ -23,7 +23,7 @@ import (
 	"sync"
 	"time"
 
-	"vein/internal/qr"
+	"github.com/Veinium/veinium/internal/qr"
 )
 
 //go:embed web/*.html web/static/*

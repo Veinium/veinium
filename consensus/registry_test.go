@@ -3,7 +3,7 @@ package consensus
 import (
 	"testing"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 func ent(tagS string, height int64, prev, self string) RegistryEntry {

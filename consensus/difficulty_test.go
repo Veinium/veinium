@@ -4,7 +4,7 @@ import (
 	"math/big"
 	"testing"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 // lwmaParams: mainnet-like LWMA with a loose limit so retargets are visible.

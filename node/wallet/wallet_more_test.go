@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"vein/consensus"
-	"vein/core/types"
-	"vein/node/chain"
-	"vein/node/internal/testutil"
-	"vein/node/mempool"
-	"vein/node/wallet"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/node/chain"
+	"github.com/Veinium/veinium/node/internal/testutil"
+	"github.com/Veinium/veinium/node/mempool"
+	"github.com/Veinium/veinium/node/wallet"
 )
 
 func init() { wallet.ScryptN = 1 << 10 } // fast KDF in tests

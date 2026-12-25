@@ -15,10 +15,10 @@ import (
 	"sync"
 	"time"
 
-	"vein/core/types"
-	"vein/tools/mergesim"
-	"vein/tools/rpc"
-	"vein/tools/txutil"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/tools/mergesim"
+	"github.com/Veinium/veinium/tools/rpc"
+	"github.com/Veinium/veinium/tools/txutil"
 )
 
 // Config of a load test run.

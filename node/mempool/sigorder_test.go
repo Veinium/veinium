@@ -7,9 +7,9 @@ import (
 
 	"github.com/decred/dcrd/dcrec/secp256k1/v4"
 
-	"vein/consensus"
-	"vein/core/types"
-	"vein/node/mempool"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/node/mempool"
 )
 
 // A transaction that is refused for a cheap reason (low fee, conflict, missing input) must be refused for that

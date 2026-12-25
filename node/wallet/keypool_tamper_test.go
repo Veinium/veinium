@@ -12,9 +12,9 @@ import (
 
 	"github.com/decred/dcrd/dcrec/secp256k1/v4"
 
-	"vein/consensus"
-	"vein/node/internal/testutil"
-	"vein/node/wallet"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/node/internal/testutil"
+	"github.com/Veinium/veinium/node/wallet"
 )
 
 // Key-pool tampering (private report by cezo484, 2026-12-25).

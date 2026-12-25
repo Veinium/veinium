@@ -6,12 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"vein/consensus"
-	"vein/core/types"
-	"vein/node/chain"
-	"vein/node/internal/testutil"
-	"vein/node/mining"
-	"vein/pow"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/node/chain"
+	"github.com/Veinium/veinium/node/internal/testutil"
+	"github.com/Veinium/veinium/node/mining"
+	"github.com/Veinium/veinium/pow"
 )
 
 // Light-cache budget starvation (private report GHSA-2jxp-w4gf-v8jh, 2026-12-24).

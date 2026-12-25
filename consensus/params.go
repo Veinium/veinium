@@ -6,8 +6,8 @@ import (
 	"math/big"
 	"sync"
 
-	"vein/core/types"
-	"vein/pow"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/pow"
 )
 
 const (

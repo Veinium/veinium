@@ -21,11 +21,11 @@ import (
 	"testing"
 	"time"
 
-	"vein/core/types"
-	"vein/tools/cluster"
-	"vein/tools/loadtest"
-	"vein/tools/mergesim"
-	"vein/tools/rpc"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/tools/cluster"
+	"github.com/Veinium/veinium/tools/loadtest"
+	"github.com/Veinium/veinium/tools/mergesim"
+	"github.com/Veinium/veinium/tools/rpc"
 )
 
 var all = []int{types.AlgoSHA256D, types.AlgoScrypt, types.AlgoKawPow}

@@ -14,12 +14,12 @@ package dgb
 import (
 	"crypto/sha256"
 
-	"vein/pow/x11/cubehash"
-	"vein/pow/x11/echo"
-	"vein/pow/x11/luffa"
-	"vein/pow/x11/shavite"
-	"vein/pow/x11/simd"
-	"vein/pow/x11/skein"
+	"github.com/Veinium/veinium/pow/x11/cubehash"
+	"github.com/Veinium/veinium/pow/x11/echo"
+	"github.com/Veinium/veinium/pow/x11/luffa"
+	"github.com/Veinium/veinium/pow/x11/shavite"
+	"github.com/Veinium/veinium/pow/x11/simd"
+	"github.com/Veinium/veinium/pow/x11/skein"
 )
 
 // Skein returns the DigiByte Skein PoW hash of data: SHA-256(Skein-512-512(data)).

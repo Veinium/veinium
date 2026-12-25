@@ -71,7 +71,7 @@ These are consensus rules in this repository, not promises:
 
 ## Build
 
-Requirements: Go 1.27 or newer. No cgo and no external libraries.
+Requirements: Go 1.27.5 or newer. No cgo and no external libraries.
 
 Windows (PowerShell):
 

@@ -6,7 +6,7 @@ import (
 	"math/big"
 	"testing"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 func h(s string) types.Hash { return types.DoubleSHA256([]byte(s)) }

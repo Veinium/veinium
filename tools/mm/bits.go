@@ -7,7 +7,7 @@ package mm
 import (
 	"math/big"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 // CompactToBig decodes Bitcoin "bits" into a target (negative/overflow encodings yield 0).

@@ -26,7 +26,7 @@ import (
 	"encoding/binary"
 	"fmt"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 const (

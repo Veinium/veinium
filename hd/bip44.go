@@ -6,7 +6,7 @@ import (
 
 	"github.com/decred/dcrd/dcrec/secp256k1/v4"
 
-	"vein/consensus"
+	"github.com/Veinium/veinium/consensus"
 )
 
 // CoinType is Veinium's BIP44 coin type on mainnet: 0x564E4D, "VNM" read as ASCII (5656141).

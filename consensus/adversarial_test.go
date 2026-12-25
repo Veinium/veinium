@@ -6,7 +6,7 @@ import (
 	"math/big"
 	"testing"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 // Adversarial scenarios at the chain level (no network). Numbers are logged with t.Logf; run with -v to see them

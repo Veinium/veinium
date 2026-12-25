@@ -10,12 +10,12 @@ import (
 	"strings"
 	"time"
 
-	"vein/consensus"
-	"vein/core/types"
-	"vein/node/mempool"
-	"vein/node/p2p"
-	"vein/node/store"
-	"vein/node/wallet"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/node/mempool"
+	"github.com/Veinium/veinium/node/p2p"
+	"github.com/Veinium/veinium/node/store"
+	"github.com/Veinium/veinium/node/wallet"
 )
 
 // Bitcoin Core wallet error codes.

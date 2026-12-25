@@ -7,8 +7,8 @@ import (
 	"math/big"
 	"testing"
 
-	"vein/core/types"
-	"vein/pow"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/pow"
 )
 
 func auxHeader(algo int, bits uint32) types.Header {

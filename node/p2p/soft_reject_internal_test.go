@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"vein/node/chain"
+	"github.com/Veinium/veinium/node/chain"
 )
 
 // A block rejected without a ban score (time too far in the future, fork below the final block) costs the sender

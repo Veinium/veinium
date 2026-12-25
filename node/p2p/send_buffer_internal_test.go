@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 // Send-buffer limits (security report of 2026-12-20, second finding): a peer that finishes the handshake and then

@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"vein/core/types"
-	"vein/tools/mocknode"
-	"vein/tools/rpc"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/tools/mocknode"
+	"github.com/Veinium/veinium/tools/rpc"
 )
 
 func TestSimAgainstMock(t *testing.T) {

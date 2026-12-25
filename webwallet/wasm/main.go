@@ -13,9 +13,9 @@ import (
 	"syscall/js"
 	"time"
 
-	"vein/hd"
-	"vein/internal/qr"
-	"vein/webwallet/walletcore"
+	"github.com/Veinium/veinium/hd"
+	"github.com/Veinium/veinium/internal/qr"
+	"github.com/Veinium/veinium/webwallet/walletcore"
 )
 
 var session *walletcore.Session

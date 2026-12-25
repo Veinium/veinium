@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"vein/node/wallet"
+	"github.com/Veinium/veinium/node/wallet"
 )
 
 func init() { wallet.ScryptN = 1 << 10 }

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 func TestBIP34Height(t *testing.T) {

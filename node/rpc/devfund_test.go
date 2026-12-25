@@ -5,9 +5,9 @@ import (
 	"math/big"
 	"testing"
 
-	"vein/consensus"
-	"vein/core/types"
-	"vein/node/mining"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/node/mining"
 )
 
 // coinbaseFund returns (fund output value, address) of the devfund-flagged coinbase output of a getblock(2) result.

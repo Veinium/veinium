@@ -6,12 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"vein/consensus"
-	"vein/core/types"
-	"vein/node"
-	"vein/node/chain"
-	"vein/node/internal/testutil"
-	"vein/node/p2p"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/node"
+	"github.com/Veinium/veinium/node/chain"
+	"github.com/Veinium/veinium/node/internal/testutil"
+	"github.com/Veinium/veinium/node/p2p"
 )
 
 // drain keeps reading what the node sends to a raw peer, so the node never sees it as a peer that stopped reading.

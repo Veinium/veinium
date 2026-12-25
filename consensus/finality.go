@@ -3,7 +3,7 @@ package consensus
 import (
 	"sort"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 // Depth convention (SPEC §7): the depth of idx under tip is the number of blocks built on top of it,

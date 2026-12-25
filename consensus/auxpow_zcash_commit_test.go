@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"vein/core/types"
-	"vein/pow/equihash"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/pow/equihash"
 )
 
 // zcashCommitCoinbase builds a v1 parent coinbase committing to vein: in a zero-value OP_RETURN output, or

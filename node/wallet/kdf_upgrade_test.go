@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"vein/node/internal/testutil"
-	"vein/node/wallet"
+	"github.com/Veinium/veinium/node/internal/testutil"
+	"github.com/Veinium/veinium/node/wallet"
 )
 
 func fileN(t *testing.T, dir string) int {

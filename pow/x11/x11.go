@@ -13,17 +13,17 @@
 package x11
 
 import (
-	"vein/pow/groestl"
-	"vein/pow/x11/blake"
-	"vein/pow/x11/bmw"
-	"vein/pow/x11/cubehash"
-	"vein/pow/x11/echo"
-	"vein/pow/x11/jh"
-	"vein/pow/x11/keccak"
-	"vein/pow/x11/luffa"
-	"vein/pow/x11/shavite"
-	"vein/pow/x11/simd"
-	"vein/pow/x11/skein"
+	"github.com/Veinium/veinium/pow/groestl"
+	"github.com/Veinium/veinium/pow/x11/blake"
+	"github.com/Veinium/veinium/pow/x11/bmw"
+	"github.com/Veinium/veinium/pow/x11/cubehash"
+	"github.com/Veinium/veinium/pow/x11/echo"
+	"github.com/Veinium/veinium/pow/x11/jh"
+	"github.com/Veinium/veinium/pow/x11/keccak"
+	"github.com/Veinium/veinium/pow/x11/luffa"
+	"github.com/Veinium/veinium/pow/x11/shavite"
+	"github.com/Veinium/veinium/pow/x11/simd"
+	"github.com/Veinium/veinium/pow/x11/skein"
 )
 
 // Sum returns the X11 hash of data. It allocates nothing on the heap and is

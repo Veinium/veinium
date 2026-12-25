@@ -15,12 +15,12 @@ import (
 	"testing"
 	"time"
 
-	"vein/consensus"
-	"vein/core/types"
-	"vein/node"
-	"vein/node/internal/testutil"
-	"vein/node/mining"
-	"vein/pow"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/node"
+	"github.com/Veinium/veinium/node/internal/testutil"
+	"github.com/Veinium/veinium/node/mining"
+	"github.com/Veinium/veinium/pow"
 )
 
 type tnode struct {

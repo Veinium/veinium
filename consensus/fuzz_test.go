@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 func fuzzSeeds(f *testing.F) (blocks, auxes [][]byte) {

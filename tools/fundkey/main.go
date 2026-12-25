@@ -16,8 +16,8 @@ import (
 	"os"
 	"strings"
 
-	"vein/consensus"
-	"vein/hd"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/hd"
 )
 
 func main() {

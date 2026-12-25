@@ -8,11 +8,11 @@ import (
 	"runtime"
 	"testing"
 
-	"vein/consensus"
-	"vein/core/types"
-	"vein/node/internal/testutil"
-	"vein/node/mempool"
-	"vein/node/wallet"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/node/internal/testutil"
+	"github.com/Veinium/veinium/node/mempool"
+	"github.com/Veinium/veinium/node/wallet"
 )
 
 type pool struct{ mp *mempool.Mempool }

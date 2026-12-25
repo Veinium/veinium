@@ -10,7 +10,7 @@ package simd
 import (
 	"fmt"
 
-	"vein/pow/x11/internal/hash"
+	"github.com/Veinium/veinium/pow/x11/internal/hash"
 )
 
 // HashSize holds the size of a hash in bytes.

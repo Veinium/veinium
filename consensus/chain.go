@@ -5,7 +5,7 @@ import (
 	"math/big"
 	"sync"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 var (

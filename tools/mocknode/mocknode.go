@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"vein/core/types"
-	"vein/tools/mm"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/tools/mm"
 )
 
 // Node is the mock.

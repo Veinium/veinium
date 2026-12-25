@@ -3,7 +3,7 @@ package consensus
 import (
 	"math/big"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 // BlockWeight is the geometric work of a block with header h on top of prev (SPEC §5, Myriadcoin v2 idea):

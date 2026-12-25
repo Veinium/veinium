@@ -3,9 +3,9 @@ package p2p
 import (
 	"testing"
 
-	"vein/consensus"
-	"vein/node/internal/testutil"
-	"vein/node/mempool"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/node/internal/testutil"
+	"github.com/Veinium/veinium/node/mempool"
 )
 
 func TestDNSSeeding(t *testing.T) {

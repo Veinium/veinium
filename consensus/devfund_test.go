@@ -6,7 +6,7 @@ import (
 	"os"
 	"testing"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 // TestMainnetDevFundAddressSet guards mainnet releases: with VEINIUM_MAINNET_RELEASE=1 (set by scripts/release.ps1 and

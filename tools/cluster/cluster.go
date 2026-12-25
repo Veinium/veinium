@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"vein/tools/rpc"
+	"github.com/Veinium/veinium/tools/rpc"
 )
 
 // Node is one started veiniumd process.

@@ -33,9 +33,9 @@ import (
 	"testing"
 	"time"
 
-	"vein/explorer"
-	"vein/hd"
-	"vein/webwallet/walletcore"
+	"github.com/Veinium/veinium/explorer"
+	"github.com/Veinium/veinium/hd"
+	"github.com/Veinium/veinium/webwallet/walletcore"
 )
 
 func repoRoot() string {

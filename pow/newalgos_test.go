@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"testing"
 
-	"vein/core/types"
-	"vein/pow/odo"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/pow/odo"
 )
 
 // newAlgoBlock is one real parent block of testdata/new_algo_blocks.json (sources in the file).

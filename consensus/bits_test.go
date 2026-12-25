@@ -5,8 +5,8 @@ import (
 	"math/rand"
 	"testing"
 
-	"vein/core/types"
-	"vein/pow"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/pow"
 )
 
 func TestCompactVectors(t *testing.T) {

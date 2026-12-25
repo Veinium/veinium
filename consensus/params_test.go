@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 func TestParamsSpecValues(t *testing.T) {

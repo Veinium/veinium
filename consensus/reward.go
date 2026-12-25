@@ -3,7 +3,7 @@ package consensus
 import (
 	"math/big"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 // BaseSubsidyAt returns the halved base subsidy for a block at height (SPEC §6).

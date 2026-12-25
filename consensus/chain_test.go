@@ -4,9 +4,9 @@ import (
 	"errors"
 	"math/big"
 	"testing"
-	"vein/pow"
+	"github.com/Veinium/veinium/pow"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 func TestChainBasics(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"vein/tools/rpc"
+	"github.com/Veinium/veinium/tools/rpc"
 )
 
 // PropWatcher measures P2P block propagation: it records when the submit node accepted height h and when

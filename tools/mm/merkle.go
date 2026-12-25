@@ -4,7 +4,7 @@ import (
 	"errors"
 	"math/rand/v2"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 // VeinChainID is the AuxPoW chain id of Veinium (SPEC §3), 0x564E = "VN"; must equal consensus.VeinChainID.

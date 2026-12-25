@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"vein/consensus"
-	"vein/core/types"
-	"vein/node/chain"
-	"vein/node/internal/testutil"
-	"vein/node/mining"
-	"vein/pow"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/node/chain"
+	"github.com/Veinium/veinium/node/internal/testutil"
+	"github.com/Veinium/veinium/node/mining"
+	"github.com/Veinium/veinium/pow"
 )
 
 // fakeKawpowBlock returns a kawpow block on the tip whose parent names epoch and passes every cheap check (AuxPoW

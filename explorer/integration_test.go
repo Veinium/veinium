@@ -25,7 +25,7 @@ import (
 	"testing"
 	"time"
 
-	"vein/explorer"
+	"github.com/Veinium/veinium/explorer"
 )
 
 func repoRoot() string {

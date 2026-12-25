@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 // paramsWith returns regtest params with exactly the given algos enabled from genesis and every powLimit = bits.

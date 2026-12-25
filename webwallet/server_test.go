@@ -12,7 +12,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	"vein/consensus"
+	"github.com/Veinium/veinium/consensus"
 )
 
 type seen struct {

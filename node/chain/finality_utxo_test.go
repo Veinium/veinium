@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"vein/consensus"
-	"vein/core/types"
-	"vein/node/internal/testutil"
-	"vein/node/mining"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/node/internal/testutil"
+	"github.com/Veinium/veinium/node/mining"
 )
 
 func algoForHeight(h int64) int {

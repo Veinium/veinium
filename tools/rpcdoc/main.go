@@ -25,7 +25,7 @@ import (
 	"strconv"
 	"strings"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 func main() {

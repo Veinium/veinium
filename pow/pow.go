@@ -37,11 +37,11 @@ import (
 
 	"golang.org/x/crypto/scrypt"
 
-	"vein/core/types"
-	"vein/pow/dgb"
-	"vein/pow/groestl"
-	"vein/pow/odo"
-	"vein/pow/x11"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/pow/dgb"
+	"github.com/Veinium/veinium/pow/groestl"
+	"github.com/Veinium/veinium/pow/odo"
+	"github.com/Veinium/veinium/pow/x11"
 )
 
 // HeaderLen is the length of a sha256d / scrypt PoW header.

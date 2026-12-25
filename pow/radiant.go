@@ -3,7 +3,7 @@ package pow
 import (
 	"crypto/sha512"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 // SHA512256d is Radiant's proof of work (RadiantBlockchain/radiant-node and Radiant-Core, src/hash.h CHash512_256,

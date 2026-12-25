@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"vein/consensus"
-	"vein/node/chain"
-	"vein/node/internal/testutil"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/node/chain"
+	"github.com/Veinium/veinium/node/internal/testutil"
 )
 
 // lockProbe is the fake RandomX backend plus a probe: on each Hash it checks from another goroutine whether the

@@ -15,11 +15,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"vein/consensus"
-	"vein/core/types"
-	"vein/internal/version"
-	"vein/node/chain"
-	"vein/node/mempool"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/internal/version"
+	"github.com/Veinium/veinium/node/chain"
+	"github.com/Veinium/veinium/node/mempool"
 )
 
 // DefaultUserAgent is the BIP14-style user agent of veiniumd ("/veiniumd:<version>/", set at link time).

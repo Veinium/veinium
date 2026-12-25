@@ -14,14 +14,14 @@ import (
 	"sync"
 	"time"
 
-	"vein/consensus"
-	"vein/core/types"
-	"vein/node/chain"
-	"vein/node/mempool"
-	"vein/node/mining"
-	"vein/node/p2p"
-	"vein/node/rpc"
-	"vein/node/wallet"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/node/chain"
+	"github.com/Veinium/veinium/node/mempool"
+	"github.com/Veinium/veinium/node/mining"
+	"github.com/Veinium/veinium/node/p2p"
+	"github.com/Veinium/veinium/node/rpc"
+	"github.com/Veinium/veinium/node/wallet"
 )
 
 // Config of a node.

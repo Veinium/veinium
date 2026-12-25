@@ -17,9 +17,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"vein/core/types"
-	"vein/tools/mm"
-	"vein/tools/rpc"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/tools/mm"
+	"github.com/Veinium/veinium/tools/rpc"
 )
 
 // DummyChainID is the chain id of the fake second aux chain committed next to Veinium.

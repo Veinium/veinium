@@ -4,8 +4,8 @@ import (
 	"encoding/binary"
 	"fmt"
 
-	"vein/core/types"
-	"vein/pow"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/pow"
 )
 
 // Context rules of the 2026-12-16 algos (SPEC §3.5). Both run in CheckAuxContextual, before any parent PoW work.

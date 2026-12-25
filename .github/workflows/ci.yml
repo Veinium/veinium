@@ -98,7 +98,7 @@ jobs:
         run: |
           ext=""; [ "$GOOS" = windows ] && ext=".exe"
           for c in veiniumd veinium-cli veinium-explorer veinium-wallet; do
-            ld="-s -w -buildid= -X vein/internal/version.Version=0.0.0-ci"
+            ld="-s -w -buildid= -X github.com/Veinium/veinium/internal/version.Version=0.0.0-ci"
             [ "$GOOS" = windows ] && [ "$c" = veinium-wallet ] && ld="$ld -H windowsgui"
             go build -trimpath -buildvcs=false -ldflags "$ld" -o "out/$c$ext" "./cmd/$c"
           done

@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 // AuxBlock is the createauxblock result (SPEC §11).

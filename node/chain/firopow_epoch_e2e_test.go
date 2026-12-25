@@ -3,10 +3,10 @@ package chain_test
 import (
 	"testing"
 
-	"vein/core/types"
-	"vein/node/chain"
-	"vein/node/internal/testutil"
-	"vein/node/mining"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/node/chain"
+	"github.com/Veinium/veinium/node/internal/testutil"
+	"github.com/Veinium/veinium/node/mining"
 )
 
 // End-to-end regression tests for GHSA-6v9g-vm28-hgqf, adapted from the proofs of concept sent by senastor

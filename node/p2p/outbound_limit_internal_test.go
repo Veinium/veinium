@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"vein/consensus"
-	"vein/node/internal/testutil"
-	"vein/node/mempool"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/node/internal/testutil"
+	"github.com/Veinium/veinium/node/mempool"
 )
 
 // Outbound limits of the connection manager (security report of 2026-12-20): a peer must not be able to make the

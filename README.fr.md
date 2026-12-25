@@ -75,7 +75,7 @@ Ce sont des règles de consensus de ce dépôt, pas des promesses :
 
 ## Compilation
 
-Prérequis : Go 1.27 ou plus récent. Pas de cgo ni de bibliothèque externe.
+Prérequis : Go 1.27.5 ou plus récent. Pas de cgo ni de bibliothèque externe.
 
 Windows (PowerShell) :
 

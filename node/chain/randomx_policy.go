@@ -4,8 +4,8 @@ import (
 	"errors"
 	"fmt"
 
-	"vein/consensus"
-	"vein/core/types"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/core/types"
 )
 
 // RandomX node DoS policy (pow/randomx/DESIGN.md "rule B"; node policy, not consensus).

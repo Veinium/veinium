@@ -18,9 +18,9 @@ import (
 	"strings"
 	"time"
 
-	"vein/consensus"
-	"vein/core/types"
-	"vein/hd"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/hd"
 )
 
 // Relay policy of veiniumd's mempool (node/mempool): a wallet must stay inside it or the node refuses the tx.

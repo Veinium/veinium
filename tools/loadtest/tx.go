@@ -7,9 +7,9 @@ import (
 	"sync"
 	"time"
 
-	"vein/core/types"
-	"vein/tools/rpc"
-	"vein/tools/txutil"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/tools/rpc"
+	"github.com/Veinium/veinium/tools/txutil"
 )
 
 // TxFloodResult aggregates a transaction flood.

@@ -23,12 +23,12 @@ import (
 	"strings"
 	"time"
 
-	"vein/consensus"
-	"vein/node/chain"
-	"vein/node/mempool"
-	"vein/node/mining"
-	"vein/node/p2p"
-	"vein/node/wallet"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/node/chain"
+	"github.com/Veinium/veinium/node/mempool"
+	"github.com/Veinium/veinium/node/mining"
+	"github.com/Veinium/veinium/node/p2p"
+	"github.com/Veinium/veinium/node/wallet"
 )
 
 // Bitcoin Core error codes.

@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"math/big"
 
-	"vein/core/types"
-	"vein/pow"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/pow"
 )
 
 // MergedMiningMagic precedes the aux chain merkle root in the parent coinbase (Namecoin pchMergedMiningHeader).

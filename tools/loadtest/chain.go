@@ -9,10 +9,10 @@ import (
 	"sort"
 	"time"
 
-	"vein/core/types"
-	"vein/tools/mergesim"
-	"vein/tools/mm"
-	"vein/tools/rpc"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/tools/mergesim"
+	"github.com/Veinium/veinium/tools/mm"
+	"github.com/Veinium/veinium/tools/rpc"
 )
 
 // BlockInfo is the analysis view of one main-chain block.

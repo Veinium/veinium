@@ -4,7 +4,7 @@ import (
 	"encoding/binary"
 	"math/big"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 // Light-context admission helpers for the node's DoS policy (node/chain/lightctx_policy.go). KAWPOW and FiroPoW

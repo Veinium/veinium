@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 // One proof of work must never pay for two Veinium blocks. A direct Veinium block A is an ordinary 80-byte header

@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"vein/consensus"
-	"vein/core/types"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/core/types"
 )
 
 // Config is one launch simulation.

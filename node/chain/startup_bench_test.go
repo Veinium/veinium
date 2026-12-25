@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"vein/consensus"
-	"vein/node/chain"
-	"vein/node/internal/testutil"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/node/chain"
+	"github.com/Veinium/veinium/node/internal/testutil"
 )
 
 // TestStartupBenchmark measures chain.Open on a large regtest chain. Opt-in (slow):

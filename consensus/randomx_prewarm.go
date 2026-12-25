@@ -1,8 +1,8 @@
 package consensus
 
 import (
-	"vein/core/types"
-	"vein/pow/randomx"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/pow/randomx"
 )
 
 // cachedHasher is the optional RandomXBackend method that hashes only when the seed cache is resident.

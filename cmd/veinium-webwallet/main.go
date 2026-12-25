@@ -27,8 +27,8 @@ import (
 	"syscall"
 	"time"
 
-	"vein/internal/version"
-	"vein/webwallet"
+	"github.com/Veinium/veinium/internal/version"
+	"github.com/Veinium/veinium/webwallet"
 )
 
 func main() {

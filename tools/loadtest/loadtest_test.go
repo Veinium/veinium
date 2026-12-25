@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"vein/core/types"
-	"vein/tools/mocknode"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/tools/mocknode"
 )
 
 func TestExpectedRewardProperties(t *testing.T) {

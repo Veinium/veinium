@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
-	"vein/core/types"
-	"vein/node/internal/testutil"
-	"vein/node/p2p"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/node/internal/testutil"
+	"github.com/Veinium/veinium/node/p2p"
 )
 
 // A peer offering a second unknown RandomX seed key within an hour gets +50 and its unknown-key blocks are ignored

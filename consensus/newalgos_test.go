@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"testing"
 
-	"vein/core/types"
-	"vein/pow"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/pow"
 )
 
 // Real parent blocks of the 2026-12-16 algos (pow/testdata/new_algo_blocks.json: DigiByte skein/qubit/odocrypt,

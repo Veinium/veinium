@@ -25,9 +25,9 @@ import (
 	"syscall"
 	"time"
 
-	"vein/internal/version"
-	"vein/node"
-	"vein/walletui"
+	"github.com/Veinium/veinium/internal/version"
+	"github.com/Veinium/veinium/node"
+	"github.com/Veinium/veinium/walletui"
 )
 
 type prefs struct {

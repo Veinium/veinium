@@ -9,9 +9,9 @@ import (
 
 	"golang.org/x/crypto/scrypt"
 
-	"vein/core/types"
-	"vein/pow/groestl"
-	"vein/pow/x11"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/pow/groestl"
+	"github.com/Veinium/veinium/pow/x11"
 )
 
 // TxLeaf is the parent merkle leaf of a raw parent transaction: sha256d (Bitcoin, Litecoin, Ravencoin, Dash)

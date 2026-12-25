@@ -11,7 +11,7 @@ import (
 
 	"github.com/decred/dcrd/dcrec/secp256k1/v4"
 
-	"vein/consensus"
+	"github.com/Veinium/veinium/consensus"
 )
 
 // HardenedOffset is added to a child index for hardened derivation (written i' or ih).

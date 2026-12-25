@@ -5,7 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 // Commitment returns magic || root (byte-reversed, Namecoin display order) || size LE || nonce LE (44 bytes).

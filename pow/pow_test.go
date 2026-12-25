@@ -11,7 +11,7 @@ import (
 
 	"golang.org/x/crypto/scrypt"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 func mustHash(t testing.TB, s string) types.Hash {

@@ -3,7 +3,7 @@ package consensus
 import (
 	"math/big"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 // NextBits returns the required bits for a block of algo on top of prev (SPEC §4): LWMA-1 (zawy12) over the last

@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"sync"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 const (

@@ -13,7 +13,7 @@ import (
 	"github.com/decred/dcrd/dcrec/secp256k1/v4/ecdsa"
 	"golang.org/x/crypto/ripemd160" //nolint:staticcheck // Bitcoin HASH160 needs RIPEMD-160
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 const SigHashAll = 0x01

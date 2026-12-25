@@ -4,9 +4,9 @@ import (
 	"errors"
 	"sync"
 
-	"vein/consensus"
-	"vein/core/types"
-	"vein/pow"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/pow"
 )
 
 // KAWPOW / FiroPoW light-cache DoS policy (node policy, not consensus; audit 2026-12-21, finding A1).

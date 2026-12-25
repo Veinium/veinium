@@ -6,10 +6,10 @@ import (
 	"log"
 	"testing"
 
-	"vein/consensus"
-	"vein/core/types"
-	"vein/node/chain"
-	"vein/node/mining"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/node/chain"
+	"github.com/Veinium/veinium/node/mining"
 )
 
 // Direct unit tests of the template builder (it is also exercised end to end by the chain, mempool, p2p and rpc

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 func coinbase(height int64, value int64, tag byte) *types.Tx {

@@ -7,8 +7,8 @@ import (
 	"os"
 	"testing"
 
-	"vein/core/types"
-	"vein/pow"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/pow"
 )
 
 // realPowVerify is the production verifier (pow.Verify), saved before tests install the fake kawpow one.

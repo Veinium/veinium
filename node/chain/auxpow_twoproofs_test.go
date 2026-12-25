@@ -3,11 +3,11 @@ package chain_test
 import (
 	"testing"
 
-	"vein/consensus"
-	"vein/core/types"
-	"vein/node/chain"
-	"vein/node/internal/testutil"
-	"vein/node/mining"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/node/chain"
+	"github.com/Veinium/veinium/node/internal/testutil"
+	"github.com/Veinium/veinium/node/mining"
 )
 
 // TestAuxPowTwoProofsSameVerdict: the block hash does not cover the AuxPoW, so one block can carry two valid

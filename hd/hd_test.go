@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"vein/consensus"
-	"vein/explorer"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/explorer"
 )
 
 func TestWordlistOfficial(t *testing.T) {

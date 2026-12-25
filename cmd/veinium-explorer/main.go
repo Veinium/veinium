@@ -20,8 +20,8 @@ import (
 	"syscall"
 	"time"
 
-	"vein/explorer"
-	"vein/internal/version"
+	"github.com/Veinium/veinium/explorer"
+	"github.com/Veinium/veinium/internal/version"
 )
 
 func defaultDataDir() string {

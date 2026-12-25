@@ -34,7 +34,7 @@ import (
 	"encoding/binary"
 	"fmt"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 // KawPowHeaderLen is the length of a Veinium kawpow PoW header (see layout above).

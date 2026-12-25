@@ -3,7 +3,7 @@ package consensus
 import (
 	"sync"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 // RegistryEntry is one observation of a parent chain through an AuxPoW block (SPEC §8).

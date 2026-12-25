@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"vein/tools/rpc"
+	"github.com/Veinium/veinium/tools/rpc"
 )
 
 // MethodStat aggregates one RPC method.

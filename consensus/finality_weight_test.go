@@ -5,7 +5,7 @@ import (
 	"math/rand"
 	"testing"
 
-	"vein/core/types"
+	"github.com/Veinium/veinium/core/types"
 )
 
 // ---- weight

@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	"vein/core/types"
-	"vein/tools/loadtest"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/tools/loadtest"
 )
 
 func main() {

@@ -12,11 +12,11 @@ import (
 	"sync"
 	"time"
 
-	"vein/consensus"
-	"vein/core/types"
-	"vein/node/chain"
-	"vein/node/mempool"
-	"vein/pow"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/core/types"
+	"github.com/Veinium/veinium/node/chain"
+	"github.com/Veinium/veinium/node/mempool"
+	"github.com/Veinium/veinium/pow"
 )
 
 // ErrAlgoResting: the requested algo mined the previous MaxConsecutive blocks, so the next block must use

@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"vein/consensus"
-	"vein/node/internal/testutil"
+	"github.com/Veinium/veinium/consensus"
+	"github.com/Veinium/veinium/node/internal/testutil"
 )
 
 // A passphrase change whose save fails must return the error and keep the old passphrase: it used to report

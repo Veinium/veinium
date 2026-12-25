@@ -1,6 +1,6 @@
 package consensus
 
-import "vein/pow"
+import "github.com/Veinium/veinium/pow"
 
 // powVerify checks a PoW header against a target (SPEC §1, §3.4). pow.Verify does the cheap kawpow final-hash
 // check before touching the light cache. It is a package variable only so tests can inject a cheap kawpow
