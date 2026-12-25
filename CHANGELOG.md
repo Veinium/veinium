@@ -6,6 +6,51 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
 
 ## [Unreleased]
 
+## [1.0.0-testnet17] - 2026-12-25
+
+Security release, recommended for every node and wallet. No consensus rule changes: a node on 1.0.0-testnet16
+stays on the same chain, without the protections below.
+
+### Security
+- **node: a node kept from verifying one valid block could make a minority branch final** (reported privately by
+  a security researcher, 2026-12-24). KawPoW and FiroPoW blocks whose parent epoch is not cached need a light-cache
+  build, which the node rations; blocks over the ration wait unverified in a small queue. A peer could spend the
+  ration with fake blocks so that one valid block was set aside, let the node build on a competing block, and
+  keep the valid block out until the node's own branch was 10 blocks deep. The node then held that branch as
+  final and refused the heavier chain built on the block it never verified, even after the attack had stopped.
+  Now finality does not advance while a block is waiting unverified in the light-cache or RandomX queue, nor for
+  one hour after the last block was deferred or dropped unverified; the hold survives a restart (file
+  `finality-hold` in the data directory). During a hold the node follows the heaviest valid chain, so it rejoins
+  the majority as soon as it can verify the block, and finality resumes afterwards. Still true: while its build
+  ration is kept spent, a node can be delayed on a minority branch, and its finality does not advance. Node
+  policy only.
+- **wallet: public keys stored in wallet.dat were not checked against the seed** (reported privately by cezo484,
+  2026-12-25). An encrypted wallet keeps the public keys of its key pool in clear so that it can hand out
+  addresses while locked. Someone able to write the file, without the passphrase, could replace those keys with
+  his own: unlocking checked the first key only, and the next payment sent its change to him. Unlocking and
+  changing the passphrase now check every stored key against the seed. On a mismatch the pool is rebuilt from the
+  seed and saved, the wallet stays locked and an error says so; the next unlock works. Still true: a locked
+  wallet has no secret to check its file with, so an address handed out while locked from a modified file can
+  be foreign; the next unlock reports it. Labels and counters in the file are not authenticated yet.
+- **node: after a disk error, the next good block was marked invalid and its sender banned** (reported privately
+  by hypothesis-next, 2026-12-24; follow-up on the disk-error handling of 1.0.0-testnet16). When writing a
+  block's undo data failed (full disk, I/O error), the node's applied chain stayed one block behind its block
+  index. The next block could then not extend the applied chain, and the node blamed the block: it marked it
+  invalid for good and banned the peer. The node now catches up with its block index first; while that fails it
+  reports its own state (`ErrOutOfSync`), keeps the block and invalidates nothing.
+- **node: finality lagged after an invalid block ended a branch connected in one step** (reported privately by
+  Mehmet, 2026-12-23). After the invalid last block was dropped, the node's last final block stayed at the old
+  fork height, so it could accept a fork below a block that its peers held as final. Finality now settles on the
+  applied tip whenever a chain update ends well.
+
+### Changed
+- explorer: index records are limited to 64 MiB on write as well as on read, and a request for recent blocks is
+  capped at 1,000 entries; record frames in the explorer index and the wallet history are built without size
+  arithmetic.
+- walletui: the mined-block log line quotes its values, and the algorithm name it logs comes from a fixed list.
+- build: the Docker base images are pinned by digest, and the GitHub Actions used by CI are updated (still
+  pinned by commit).
+
 ## [1.0.0-testnet16] - 2026-12-23
 
 Public testnet: upgrade before block 12,000, where the Equihash commitment rule below activates. A node still on
