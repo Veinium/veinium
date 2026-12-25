@@ -122,6 +122,8 @@ type Chain struct {
 
 	rx rxPolicy    // RandomX seed-cache DoS policy (randomx_policy.go)
 	lp lightPolicy // KAWPOW/FiroPoW light-cache DoS policy (lightctx_policy.go)
+	// Finality hold (finality_hold.go): finality does not advance before holdUntil; holdSaved is the value on disk.
+	holdUntil, holdSaved int64
 	// lightPinsDirty: a kawpow/firopow block was connected; maybeSnapshot refreshes the pinned epochs.
 	lightPinsDirty bool
 
@@ -312,7 +314,8 @@ func (c *Chain) recoverFromSnapshot() error {
 	for x := idx; x != nil; x = x.Parent {
 		c.main[x.Height] = x
 	}
-	c.cc.SetApplied(c.tip()) // the snapshot's blocks were validated when they were first applied
+	c.loadFinalityHold()
+	c.setApplied(c.tip()) // the snapshot's blocks were validated when they were first applied
 	return c.syncToConsensus()
 }
 
@@ -361,7 +364,7 @@ func (c *Chain) apply(disc, conn []*consensus.BlockIndex) (*consensus.BlockIndex
 		if err := c.disconnectTip(); err != nil {
 			return nil, fmt.Errorf("disconnect %s: %w", idx.Hash, err)
 		}
-		c.cc.SetApplied(c.tip())
+		c.setApplied(c.tip())
 	}
 	for _, idx := range conn {
 		if idx.Parent != c.tip() {
@@ -383,7 +386,7 @@ func (c *Chain) apply(disc, conn []*consensus.BlockIndex) (*consensus.BlockIndex
 			}
 			return idx, err
 		}
-		c.cc.SetApplied(idx) // finality only ever covers blocks that passed the UTXO checks
+		c.setApplied(idx) // finality only ever covers blocks that passed the UTXO checks
 		c.pending = append(c.pending, event{connect: true, b: b, idx: idx})
 		if idx.Algo == types.AlgoKawPow || idx.Algo == types.AlgoFiroPow {
 			c.lightPinsDirty = true
@@ -394,7 +397,7 @@ func (c *Chain) apply(disc, conn []*consensus.BlockIndex) (*consensus.BlockIndex
 	// settles the consensus tip on blocks that are already applied, with nothing left to connect. Settle finality on
 	// the applied tip whenever apply() ends well (SetApplied does nothing unless that tip is the consensus tip).
 	// Reported by Mehmet, 2026-12-23.
-	c.cc.SetApplied(c.tip())
+	c.setApplied(c.tip())
 	return nil, nil
 }
 

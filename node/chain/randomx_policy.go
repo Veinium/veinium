@@ -87,6 +87,7 @@ type rxPolicy struct {
 	tokens     int
 	lastRefill int64 // unix seconds; 0 = not started (full bucket)
 	deferred   []deferredBlock
+	pressure   int64 // clock of the last block deferred or dropped unverified (finality hold, finality_hold.go)
 	stats      RandomXStats
 	best       rxBucket // best-chain builds
 }
@@ -173,6 +174,7 @@ func (r *rxPolicy) expire(now int64) {
 	for _, d := range r.deferred {
 		if now-d.at > RandomXDeferredTTL {
 			r.stats.DeferredDropped++
+			r.pressure = max(r.pressure, now)
 			continue
 		}
 		kept = append(kept, d)
@@ -183,6 +185,7 @@ func (r *rxPolicy) expire(now int64) {
 
 func (r *rxPolicy) push(b *types.Block, hash types.Hash, now int64) {
 	r.expire(now)
+	r.pressure = max(r.pressure, now)
 	for _, d := range r.deferred {
 		if d.hash == hash {
 			return

@@ -111,6 +111,7 @@ type lightPolicy struct {
 	deferred   []deferredBlock
 	reqs       []lightReq // build requests made under the chain lock, served by runLightBuilds
 	admitted   map[types.Hash]bool
+	pressure   int64 // clock of the last block deferred or dropped unverified (finality hold, finality_hold.go)
 	stats      LightStats
 	buildMu    sync.Mutex // one build at a time (not the chain lock)
 }
@@ -128,6 +129,7 @@ func (l *lightPolicy) expire(now int64) {
 	for _, d := range l.deferred {
 		if now-d.at > LightDeferredTTL {
 			l.stats.DeferredDropped++
+			l.pressure = max(l.pressure, now)
 			continue
 		}
 		kept = append(kept, d)
@@ -138,6 +140,7 @@ func (l *lightPolicy) expire(now int64) {
 
 func (l *lightPolicy) push(b *types.Block, hash types.Hash, now int64) {
 	l.expire(now)
+	l.pressure = max(l.pressure, now)
 	for _, d := range l.deferred {
 		if d.hash == hash {
 			return
