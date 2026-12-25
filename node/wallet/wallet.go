@@ -7,6 +7,7 @@
 package wallet
 
 import (
+	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/hmac"
@@ -67,6 +68,8 @@ var (
 	ErrAlreadyEncrypted  = errors.New("wallet is already encrypted")
 	ErrBadPassphrase     = errors.New("the wallet passphrase entered was incorrect")
 	ErrKeypoolRanOut     = errors.New("keypool ran out, unlock the wallet and call keypoolrefill first")
+	// ErrKeypoolTampered: public keys stored in wallet.dat did not come from the wallet seed (see Unlock).
+	ErrKeypoolTampered = errors.New("wallet.dat was modified: key pool entries did not match the wallet seed. The pool was rebuilt from the seed and the wallet left locked. Addresses handed out since the last unlock may not belong to this wallet: do not use them, check your recent receiving addresses, then unlock again")
 )
 
 // ChainView is what the wallet needs from the chain.
@@ -492,6 +495,43 @@ func (w *Wallet) open(pass []byte) ([]byte, error) {
 	return seed, nil
 }
 
+// checkPoolLocked compares every public key loaded from wallet.dat with the key the seed gives at that index
+// (w.mu held, wallet locked). The file keeps them in clear so that a locked wallet can hand out addresses, and
+// nothing authenticates them: whoever can write the file can put keys of his own there. On any mismatch the pool
+// is rebuilt from the seed and saved, the seed is wiped and ErrKeypoolTampered is returned: the caller stays
+// locked, and the user is told before anything is signed or any change address is used. Addresses a locked
+// wallet handed out from a modified file cannot be taken back: the error says so.
+// Reported by cezo484, 2026-12-25.
+func (w *Wallet) checkPoolLocked(seed []byte) error {
+	bad := 0
+	fresh := make([]*key, len(w.byIdx))
+	for i, k := range w.byIdx {
+		d := deriveKey(seed, uint32(i))
+		if k == nil || !bytes.Equal(k.pub, d.pub) {
+			bad++
+		}
+		d.priv.Zero()
+		d.priv = nil
+		fresh[i] = d
+	}
+	if bad == 0 {
+		return nil
+	}
+	for i := range seed {
+		seed[i] = 0
+	}
+	old, oldKeys := w.byIdx, w.keys
+	w.byIdx, w.keys = fresh, make(map[[20]byte]*key, len(fresh))
+	for _, k := range fresh {
+		w.keys[k.pkh] = k
+	}
+	if err := w.save(); err != nil {
+		w.byIdx, w.keys = old, oldKeys
+		return fmt.Errorf("%w (%d of %d keys; the repaired pool could not be saved: %v)", ErrKeypoolTampered, bad, len(fresh), err)
+	}
+	return fmt.Errorf("%w (%d of %d keys)", ErrKeypoolTampered, bad, len(fresh))
+}
+
 // IsEncrypted reports whether the wallet is encrypted.
 func (w *Wallet) IsEncrypted() bool {
 	w.mu.Lock()
@@ -583,6 +623,9 @@ func (w *Wallet) Unlock(pass string, timeout time.Duration) error {
 	if err != nil {
 		return err
 	}
+	if err := w.checkPoolLocked(seed); err != nil {
+		return err
+	}
 	w.seed = seed
 	for _, k := range w.byIdx {
 		k.priv = w.derive(k.idx).priv
@@ -644,6 +687,11 @@ func (w *Wallet) ChangePassphrase(oldPass, newPass string) error {
 	seed, err := w.open([]byte(oldPass))
 	if err != nil {
 		return err
+	}
+	if w.seed == nil {
+		if err := w.checkPoolLocked(seed); err != nil {
+			return err
+		}
 	}
 	wasLocked := w.seed == nil
 	w.seed = seed
