@@ -36,6 +36,8 @@ No mainnet block is valid before **2027-01-02 17:00 UTC** (fair-launch gate).
 
 ## Solo mining with getblocktemplate (sha256d, scrypt, x11, groestl)
 
+Groestl note: Veinium builds its merkle root with sha256d, as Bitcoin does. A miner in Groestlcoin mode (`groestl`) hashes the coinbase with a single SHA-256 and all its shares are rejected; use the mode with the sha256d merkle root, for example `-a dmd-gr` in cpuminer-opt (checked on testnet, 2026-12-26). Merged mining with a Groestlcoin parent is not affected.
+
 ### 1. Node
 
 ```ini

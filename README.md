@@ -282,7 +282,7 @@ adding Veinium is a configuration change.
 | x11 | Dash-family X11 chains | 80 bytes |
 | groestl | Groestlcoin | 80 bytes |
 
-Direct (solo, non-merged) mining is possible for sha256d, scrypt, x11 and groestl via `getblocktemplate` / `submitblock`. Your
+Direct (solo, non-merged) mining is possible for sha256d, scrypt, x11 and groestl via `getblocktemplate` / `submitblock`. For groestl the miner must build the merkle root with sha256d (cpuminer-opt `-a dmd-gr`, not `-a groestl`): see docs/mining.md. Your
 coinbase must include the template's `devfund` output (`script`, `amount`) out of `coinbasevalue`; blocks without
 it are rejected with `bad-cb-devfund` (see [docs/mining.md](docs/mining.md)).
 KawPow is merged-mining only in v1.
