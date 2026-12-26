@@ -6,10 +6,14 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
 
 ## [Unreleased]
 
+- **node rule, mainnet only: finality starts at height 1,440 (about one day) instead of 10,080 (one week).** Not a
+  block-validity rule; it changes from which height a node refuses to reorganize final blocks. Reason: a miner far
+  stronger than the network on two or three algorithms can outweigh the honest chain (WHITEPAPER §5), and finality
+  is what protects synced nodes. Cost: a network split lasting past that height locks each side on its blocks.
 - rpc: `getfinality` reports `finalitystartheight` and `finalitystarted`.
 - docs: the claim that an attacker needs work on every algorithm was wrong and is corrected; two or three algorithms
   can be enough for a reorganization (WHITEPAPER §5, with simulation figures). The documents now say that no mainnet block is final
-  before height 10,080, list the testnet rule of block 12,000 and the two Go modules, and describe the current FiroPoW
+  before finality starts, list the testnet rule of block 12,000 and the two Go modules, and describe the current FiroPoW
   parent rule.
 - docs: the documents no longer say that an independent security review is planned before v1.0.0. None has been done;
   the mainnet launches with the internal review and the reports of outside researchers only.

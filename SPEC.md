@@ -302,7 +302,7 @@ A block at depth >= FinalityDepth (10) is FINAL when the blocks built on top of 
 FinalityPerFamily (2) blocks from each of at least FinalityFamilies (2) distinct hardware families (§1:
 ASIC, GPU, CPU; only algos enabled at the tip count).
 A node never reorganizes away a final block (local, checkpoint-like). Exposed by RPC `getfinality`.
-No block is final while the tip is below `FinalityStartHeight` (mainnet: 10080, about one week; testnet and regtest:
+No block is final while the tip is below `FinalityStartHeight` (mainnet: 1440, about one day; testnet and regtest:
 0) or its cumulative weight is below `FinalityMinWeight` when a release sets one.
 A node counts a block as final only once every block of its active chain up to the tip has passed all of its
 checks, including the UTXO checks: a block connected but not yet validated never makes anything final.

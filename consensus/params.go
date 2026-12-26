@@ -287,11 +287,14 @@ const TestNetCoinbaseNoAuxMagicHeight int64 = 5000
 const TestNetZcashOutputCommitHeight int64 = 12000
 
 // MainNetParams returns a fresh copy of the main network parameters.
-// MainNetFinalityStartHeight: no block of mainnet is final during the first week (10080 blocks at 60 s). The first
-// week has the fewest nodes, a single seed and the most mining changes, so competing branches are likeliest then;
-// they are settled by weight alone. It also leaves time to publish a release carrying a FinalityMinWeight before
-// finality starts (decided 2026-12-21, on the advice of an outside reviewer).
-const MainNetFinalityStartHeight = 10080
+// MainNetFinalityStartHeight: no block of mainnet is final during the first day (1440 blocks at 60 s). The first
+// hours have the fewest nodes, a single seed and the most mining changes, so competing branches are likeliest then;
+// they are settled by weight alone. It was 10080 (one week, decided 2026-12-21 on the advice of an outside
+// reviewer); shortened on 2026-12-26 by the owner's decision, because a miner far stronger than the network on two
+// or three algorithms can outweigh the honest chain (WHITEPAPER 5) and only finality stops a synced node from
+// following such a branch. The cost: a network split that lasts past this height on a still small network locks
+// each side on its own blocks and needs a manual repair (invalidateblock/reconsiderblock).
+const MainNetFinalityStartHeight = 1440
 
 func MainNetParams() *Params {
 	p := baseParams()

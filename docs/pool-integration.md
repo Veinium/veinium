@@ -8,7 +8,7 @@ your pool more attractive at no cost to them.
 - Algorithms at the mainnet launch: **sha256d, scrypt, kawpow, x11, groestl** (ids 0–4); more activate at
   announced heights (`getmininginfo` lists the enabled ones).
 - Coinbase maturity: 100 blocks. Finality: 10 blocks with work from 2 hardware families. On mainnet nothing is
-  final before height 10,080 (about the first week): `getfinality` returns `finalitystarted: false` until then.
+  final before height 1,440 (about the first day): `getfinality` returns `finalitystarted: false` until then.
   Exchanges should credit a deposit only once `getfinality <blockhash>` says `final: true`, and not open deposits
   before finality has started. 10 confirmations alone are not enough.
 - 3 % development fund: the node builds the Veinium coinbase itself in `createauxblock`, fund output included, so

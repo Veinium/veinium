@@ -131,7 +131,7 @@ least **2 blocks from each of at least 2 hardware families** (ASIC: sha256d, scr
 SHA-512/256d, Skein, Qubit; GPU: KawPow, Groestl, Equihash 144,5, Odocrypt, FiroPoW; CPU: RandomX). A node never reorganizes away a final block. This works like an
 automatic checkpoint. RPC `getfinality` reports it.
 
-**On mainnet, no block is final before height 10,080 (about the first week).** Until then competing branches are
+**On mainnet, no block is final before height 1,440 (about the first day).** Until then competing branches are
 settled by weight alone, whatever their depth.
 
 A synced node never drops a final block, whatever branch it is shown. To make its own branch final on other nodes, an
@@ -226,8 +226,8 @@ eras. A block without the fund output is invalid ([SPEC §6.1](SPEC.md)).
   Groestl, and nothing elsewhere, outweighed the honest branch in most runs, over one hour and over 24 hours. One
   algo alone never did. A rule that eases the difficulty of a stalled algo, which would make such branches lose
   after a few hours, is under review and is not in this release. Synced nodes are protected by finality once it has
-  started (§2.5); during the first week, and for a node syncing for the first time, they are not. Do not credit
-  large deposits during the first week.
+  started (§2.5); during the first day, and for a node syncing for the first time, they are not. Do not credit
+  large deposits before finality has started, and prefer to wait for the first week.
 
 - *Merged mining cuts both ways.* The largest pools of a parent family can produce Veinium blocks at zero
   marginal cost. If they collude on several algos, they can attack. Multi-algo weight and finality raise the bar
