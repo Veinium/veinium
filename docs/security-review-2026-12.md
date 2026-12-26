@@ -1,7 +1,7 @@
 # Internal security review: December 2026
 
-**This is an internal review by the Veinium developers. It is not an independent audit.** An independent public
-security review is planned before the final v1.0.0 release; until then, builds are testnet releases.
+**This is an internal review by the Veinium developers. It is not an independent audit.** No independent security
+review has been done before the mainnet launch; independent reviews are welcome.
 
 The review covers the testnet code at commit `c5d5942` and later. Problems are reported privately as described in
 [SECURITY.md](../SECURITY.md).

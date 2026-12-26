@@ -19,7 +19,7 @@ No premine, no presale. Every VNM comes from block rewards: 97 % of each block s
 miner, 3 % to a protocol development fund written in the consensus rules and visible on-chain.
 
 > Status: **pre-launch / testnet**. There is no mainnet yet. Consensus constants may still change.
-> The code name during development was "VEIN"; the Go module is still named `vein`.
+> The code name during development was "VEIN".
 
 French version: [README.fr.md](README.fr.md). Design and economics: [WHITEPAPER.md](WHITEPAPER.md).
 Exact consensus rules: [SPEC.md](SPEC.md).
@@ -36,9 +36,9 @@ Guides: [running a node](docs/running-a-node.md) (Windows, Linux, macOS, Docker)
 |---|---|
 | Multi-algo merged mining (AuxPoW) | Namecoin-compatible AuxPoW for **sha256d**, **scrypt**, **KawPow**, **X11** and **Groestl** parents at launch (13 algorithms in the code, see [docs/mining.md](docs/mining.md)). Pools add Veinium as an aux chain, next to Namecoin/Dogecoin-style aux chains. |
 | LWMA per algorithm | Each algo has its own difficulty (LWMA-1, 45-block window, target 60 s × the number of enabled algos, so 300 s per algo with the five launch algos and one block per minute on average), so a hashrate swing on one algo does not disturb the others. |
-| Geometric chain weight | The best chain is the one with the most *geometric* work across all algos, so an attacker has to bring work on every algo, not only on the cheapest one. At most 6 consecutive blocks of one algo. |
+| Geometric chain weight | The best chain is the one with the most *geometric* work across all algos, so hashrate on one algo alone cannot take over the chain. A miner far stronger than the network on two or three algos can still outweigh it (see [WHITEPAPER.md](WHITEPAPER.md) §5). At most 6 consecutive blocks of one algo. |
 | Auto-balancing rewards | An algo that produced fewer than its fair share (1/N with N enabled algos) of the last 360 blocks pays up to 2x the base reward. An over-represented algo pays down to 0.5x. Expected emission does not change. |
-| Multi-hardware finality | A block becomes final (never reorganized by the node) once 10 blocks are on top of it, with at least 2 blocks from each of 2 hardware families (ASIC and GPU). |
+| Multi-hardware finality | A block becomes final (never reorganized by the node) once 10 blocks are on top of it, with at least 2 blocks from each of 2 hardware families (ASIC and GPU). **On mainnet, no block is final before height 10,080 (about the first week).** |
 | Parent-chain registry | Every merged-mined block records which parent block carried it. Nodes detect parent-chain reorgs (a possible 51 % attack on a small parent chain) and expose alerts over RPC. |
 | Fair launch | 10 VNM base reward, halving every 1,051,200 blocks (about 2 years), hard cap 21,024,000 VNM. 3 % development fund taken from each subsidy (0.3 VNM of a 10 VNM block), inside the cap. |
 
@@ -66,12 +66,14 @@ These are consensus rules in this repository, not promises:
 - Releases are reproducible and their `SHA256SUMS` is signed with the Ed25519 release key (see
   [Verify a download](#verify-a-download)).
 - New algorithms run on the public testnet first and activate on mainnet only at a height announced in advance.
-- An independent public security review is planned before the final v1.0.0 release. Until then, current builds are
-  testnet releases. Report vulnerabilities privately: see [SECURITY.md](SECURITY.md).
+- No independent security review has been done. The mainnet launches with the internal review and the reports of
+  outside researchers only ([docs/security-review-2026-12.md](docs/security-review-2026-12.md)); the known limits are
+  listed in [WHITEPAPER.md](WHITEPAPER.md) §5. Independent reviews are welcome. Report vulnerabilities privately: see
+  [SECURITY.md](SECURITY.md).
 
 ## Build
 
-Requirements: Go 1.27.5 or newer. No cgo and no external libraries.
+Requirements: Go 1.27.5 or newer. No cgo. Two Go modules are used, both pinned in `go.sum`: `decred/dcrd/dcrec/secp256k1` (signatures) and `golang.org/x/crypto` (scrypt, RIPEMD-160).
 
 Windows (PowerShell):
 
@@ -177,6 +179,7 @@ network. Upgrade before the height; if a node was left behind, upgrade it and ru
 | Public testnet | 3000 | Algorithms 8 to 12 and the 3 % development fund | 1.0.0-testnet6 |
 | Public testnet | 3300 | Several KawPoW coins can merge-mine at once | 1.0.0-testnet9 |
 | Public testnet | 5000 | Five rules of the December security review | 1.0.0-testnet13 |
+| Public testnet | 12000 | Equihash proofs carry their commitment in a coinbase output | 1.0.0-testnet16 |
 | Mainnet | genesis | All rules above apply from the first block | the mainnet release |
 
 The current release is always the one to install: it also carries fixes that have no activation height.

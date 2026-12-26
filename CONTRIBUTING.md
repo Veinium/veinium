@@ -10,7 +10,7 @@ P2P abuse, wallet or key exposure, merged-mining validation bypass). Follow [SEC
 
 ## Getting started
 
-Requirements: Go 1.27.5 or newer, git. No cgo, no C toolchain, no external library.
+Requirements: Go 1.27.5 or newer, git. No cgo, no C toolchain. Two pinned Go modules (see go.mod).
 
 ```sh
 git clone <repo-url> vein-core && cd vein-core

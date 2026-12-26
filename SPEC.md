@@ -8,7 +8,7 @@ Veinium block hash in the parent coinbase; a parent share that also meets the Ve
 No premine, no token sale: every coin comes from block rewards. 3 % of every block subsidy goes to a protocol
 development fund, written in the consensus rules and visible on-chain (§6.1).
 
-Language: Go (module `vein`, kept from the code name). Binaries: `veiniumd` (full node), `veinium-cli` (RPC client),
+Language: Go (module `github.com/Veinium/veinium`). Binaries: `veiniumd` (full node), `veinium-cli` (RPC client),
 `vein-mergesim` (merged-mining simulator), `vein-loadtest` (load tester). Pure Go, no cgo. Windows + Linux.
 
 ## 1. Algorithms and hardware families
@@ -219,7 +219,7 @@ LWMA-1 (zawy12) over the last N = 45 blocks OF THAT ALGO (timestamps of those bl
 Mainnet fast start (FastStartLWMA): once an algo has at least 4 blocks, LWMA runs on the n = count-1 solvetimes
 available instead of returning powLimit.
 Difficulty is computed from the chain tip for the algo of the candidate block.
-Timestamp rules: time > median of last 11 blocks; time <= now + 2 min (network-adjusted).
+Timestamp rules: time > median of last 11 blocks; time <= now + 2 min (now = the node's local clock).
 
 ## 5. Anti-domination rules
 
@@ -302,14 +302,16 @@ A block at depth >= FinalityDepth (10) is FINAL when the blocks built on top of 
 FinalityPerFamily (2) blocks from each of at least FinalityFamilies (2) distinct hardware families (§1:
 ASIC, GPU, CPU; only algos enabled at the tip count).
 A node never reorganizes away a final block (local, checkpoint-like). Exposed by RPC `getfinality`.
+No block is final while the tip is below `FinalityStartHeight` (mainnet: 10080, about one week; testnet and regtest:
+0) or its cumulative weight is below `FinalityMinWeight` when a release sets one.
 A node counts a block as final only once every block of its active chain up to the tip has passed all of its
 checks, including the UTXO checks: a block connected but not yet validated never makes anything final.
 
 Finality is local to each node. It protects a synced node against a deep reorg, but it is not agreement between
 nodes: if someone published a heavier branch that forks below blocks the synced nodes hold as final, they would
 refuse it while a node syncing for the first time would follow the heavier branch. Producing such a branch needs
-more accumulated weight than the honest chain over the whole fork (§5: weight is geometric over the algorithms,
-so one algorithm alone cannot provide it).
+more accumulated weight than the honest chain over the whole fork (§5). One algorithm alone cannot provide it, but two or
+three can (WHITEPAPER §5).
 
 ## 8. Parent-chain registry (anti-51 % observation mode)
 

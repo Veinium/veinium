@@ -48,8 +48,7 @@ announced activation height.
 
 Each new algo is checked against its official test vectors and real parent-chain blocks before it is enabled.
 Odocrypt changes its cipher every 10 days, so a merged-mined Odocrypt parent must be within 2 hours of the
-Veinium block. A FiroPoW parent must stay within 2 epochs of the previous one, which limits the caches a node
-has to build.
+Veinium block. A FiroPoW parent must be at Firo's final epoch, so a node builds a single cache for it.
 
 Every rule below counts only the algos enabled at the height concerned (n = 5 at the mainnet launch).
 
@@ -89,7 +88,8 @@ Work(bits) = 2^256 / (target + 1)
 ```
 
 The best chain is the one with the highest sum of block weights. A block that is cheap on one algo cannot
-outweigh the difficulty in force on the others: an attacker has to bring work on every algo. Algos with no blocks
+outweigh the difficulty in force on the others. A miner far stronger than the network on two or three algos can
+still outweigh the honest chain without work on the others (§5). Algos with no blocks
 yet count at their floor, so one active algo alone is damped by the n-th root.
 
 **MaxConsecutive = 6**: a block is invalid if the 6 blocks before it all use its algo. One algo alone can never
@@ -131,8 +131,11 @@ least **2 blocks from each of at least 2 hardware families** (ASIC: sha256d, scr
 SHA-512/256d, Skein, Qubit; GPU: KawPow, Groestl, Equihash 144,5, Odocrypt, FiroPoW; CPU: RandomX). A node never reorganizes away a final block. This works like an
 automatic checkpoint. RPC `getfinality` reports it.
 
-To rewrite a final block, an attacker must outpace the honest chain on ASIC **and** GPU hardware. Owning or
-renting one hardware type is not enough.
+**On mainnet, no block is final before height 10,080 (about the first week).** Until then competing branches are
+settled by weight alone, whatever their depth.
+
+A synced node never drops a final block, whatever branch it is shown. To make its own branch final on other nodes, an
+attacker needs blocks from ASIC **and** GPU hardware; one algo of each family is enough.
 
 ### 2.6 Parent-chain registry
 
@@ -206,8 +209,8 @@ eras. A block without the fund output is invalid ([SPEC §6.1](SPEC.md)).
 **What the design protects against**
 
 - *Single-algo rented hashrate.* Renting more than the whole network on one algo is no longer enough. The
-  attacker is limited to 6 consecutive blocks, the geometric weight requires work on every algo, and finality
-  requires blocks from two hardware families.
+  attacker is limited to 6 consecutive blocks, one algo moves the geometric weight only by its n-th root, and
+  finality requires blocks from two hardware families.
 - *Difficulty manipulation on one algo.* LWMA per algo with clamped solve times, median-time-past and a 120 s
   future limit bound timestamp games. A hashrate spike on one algo only moves that algo's difficulty.
 - *Hashrate imbalance.* Auto-balancing rewards make the least-mined algo the most profitable one, so honest
@@ -216,6 +219,15 @@ eras. A block without the fund output is invalid ([SPEC §6.1](SPEC.md)).
   an honest node.
 
 **Limits (stated honestly)**
+
+- *Two or three algos can be enough for a reorganization.* The difficulty of an algo that a private branch leaves
+  unmined stays where it was, so that branch keeps its weight. In simulations with the consensus code and the five
+  launch algos, an attacker with 10 times the network's hashrate on X11 and Groestl, or 2 times on Scrypt, X11 and
+  Groestl, and nothing elsewhere, outweighed the honest branch in most runs, over one hour and over 24 hours. One
+  algo alone never did. A rule that eases the difficulty of a stalled algo, which would make such branches lose
+  after a few hours, is under review and is not in this release. Synced nodes are protected by finality once it has
+  started (§2.5); during the first week, and for a node syncing for the first time, they are not. Do not credit
+  large deposits during the first week.
 
 - *Merged mining cuts both ways.* The largest pools of a parent family can produce Veinium blocks at zero
   marginal cost. If they collude on several algos, they can attack. Multi-algo weight and finality raise the bar
@@ -244,8 +256,9 @@ eras. A block without the fund output is invalid ([SPEC §6.1](SPEC.md)).
 1. **Testnet** (now): public testnet, pool integrations (Miningcore), block explorer, merged-mining trials with
    parent chains of every algo, load and reorg testing.
 2. **Security review**: internal review of consensus, AuxPoW validation, P2P and wallet code, with free automated
-   checks on every change (see docs/security-review-2026-12.md). Consensus constants are frozen before mainnet. An
-   independent public security review is planned before the final v1.0.0; until then builds are testnet releases.
+   checks on every change (see docs/security-review-2026-12.md). Consensus constants are frozen before mainnet. No
+   independent security review has been done: the mainnet launches with the internal review and the reports of
+   outside researchers only. Independent reviews are welcome.
 3. **Mainnet**: fair launch at a pre-announced time with source code and binaries published beforehand. No
    premine, no presale; a 3 % development fund written in the protocol.
 4. **Activations**: Equihash (200,9), Equihash (144,5), RandomX, SHA-512/256d, Skein, Qubit, Odocrypt and

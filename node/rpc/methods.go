@@ -494,7 +494,10 @@ func getFinality(s *Server, ps []json.RawMessage) (any, error) {
 		"finalitydepth":     p.FinalityDepth,
 		"finalityperfamily": p.FinalityPerFamily,
 		"finalityfamilies":  p.FinalityFamilies,
-		"tipheight":         c.Height(),
+		// No block is final while the tip is below this height (mainnet: the first week).
+		"finalitystartheight": p.FinalityStartHeight,
+		"finalitystarted":     c.Height() >= p.FinalityStartHeight,
+		"tipheight":           c.Height(),
 	}
 	if lf := c.LastFinal(); lf != nil {
 		res["lastfinal"] = map[string]any{"hash": lf.Hash.String(), "height": lf.Height}

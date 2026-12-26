@@ -6,6 +6,14 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
 
 ## [Unreleased]
 
+- rpc: `getfinality` reports `finalitystartheight` and `finalitystarted`.
+- docs: the claim that an attacker needs work on every algorithm was wrong and is corrected; two or three algorithms
+  can be enough for a reorganization (WHITEPAPER §5, with simulation figures). The documents now say that no mainnet block is final
+  before height 10,080, list the testnet rule of block 12,000 and the two Go modules, and describe the current FiroPoW
+  parent rule.
+- docs: the documents no longer say that an independent security review is planned before v1.0.0. None has been done;
+  the mainnet launches with the internal review and the reports of outside researchers only.
+- ci: the macOS tests run in their own workflow, so a runner GitHub cannot provide no longer turns `ci` red.
 - build: the Go module path is now `github.com/Veinium/veinium`, the path of the public repository (it was `vein`). Every internal import and the `-X …/internal/version.Version` linker flag follow. No behaviour, consensus rule or file format changes.
 - docs: README and CONTRIBUTING state the Go version that `go.mod` requires (Go 1.27.5 or newer; they said 1.27). A test now fails when the module path differs from the repository path or when a document states another Go version than `go.mod`.
 

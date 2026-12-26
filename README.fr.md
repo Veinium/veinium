@@ -22,7 +22,7 @@ bloc (et tous les frais) vont au mineur, 3 % à un fonds de développement du pr
 consensus et visible on-chain.
 
 > Statut : **pré-lancement / testnet**. Il n'existe pas encore de mainnet. Les constantes de consensus peuvent
-> encore changer. Le nom de code pendant le développement était « VEIN » ; le module Go s'appelle toujours `vein`.
+> encore changer. Le nom de code pendant le développement était « VEIN ».
 
 Version anglaise : [README.md](README.md). Conception et économie : [WHITEPAPER.md](WHITEPAPER.md).
 Règles exactes : [SPEC.md](SPEC.md).
@@ -37,9 +37,9 @@ Guides : [faire tourner un nœud](docs/running-a-node.fr.md) (Windows, Linux, ma
 |---|---|
 | Minage fusionné multi-algo (AuxPoW) | AuxPoW compatible Namecoin pour des chaînes parentes **sha256d**, **scrypt**, **KawPow**, **X11** et **Groestl** au lancement (13 algorithmes dans le code, voir [docs/mining.md](docs/mining.md)). Les pools ajoutent Veinium comme chaîne auxiliaire, à côté des chaînes de type Namecoin/Dogecoin. |
 | LWMA par algorithme | Chaque algo a sa propre difficulté (LWMA-1, fenêtre de 45 blocs, cible de 60 s × le nombre d'algos actifs, soit 300 s par algo avec les cinq algos du lancement et un bloc par minute en moyenne) : une variation de hashrate sur un algo ne perturbe pas les autres. |
-| Poids géométrique de la chaîne | La meilleure chaîne est celle qui a le plus de travail *géométrique* sur tous les algos : un attaquant doit fournir du travail sur chaque algo, pas seulement sur le moins cher. Au plus 6 blocs consécutifs d'un même algo. |
+| Poids géométrique de la chaîne | La meilleure chaîne est celle qui a le plus de travail *géométrique* sur tous les algos : la puissance sur un seul algo ne suffit pas à prendre la chaîne. Un mineur bien plus puissant que le réseau sur deux ou trois algos peut encore la dépasser (voir [WHITEPAPER.md](WHITEPAPER.md) §5). Au plus 6 blocs consécutifs d'un même algo. |
 | Récompenses auto-équilibrées | Un algo qui a produit moins que sa juste part (1/N avec N algos actifs) des 360 derniers blocs paie jusqu'à 2x la récompense de base ; un algo sur-représenté paie jusqu'à 0,5x. L'émission attendue ne change pas. |
-| Finalité multi-matériel | Un bloc devient final (jamais réorganisé par le nœud) quand 10 blocs sont construits dessus, dont au moins 2 blocs de chacune de 2 familles de matériel (ASIC et GPU). |
+| Finalité multi-matériel | Un bloc devient final (jamais réorganisé par le nœud) quand 10 blocs sont construits dessus, dont au moins 2 blocs de chacune de 2 familles de matériel (ASIC et GPU). **Sur le mainnet, aucun bloc n'est final avant la hauteur 10 080 (environ la première semaine).** |
 | Registre des chaînes parentes | Chaque bloc fusionné enregistre le bloc parent qui l'a porté. Les nœuds détectent les réorganisations des chaînes parentes (une possible attaque à 51 % sur une petite chaîne) et publient des alertes via RPC. |
 | Lancement équitable | Récompense de base 10 VNM, halving tous les 1 051 200 blocs (environ 2 ans), plafond 21 024 000 VNM. Fonds de développement de 3 % pris sur chaque subvention (0,3 VNM d'un bloc de 10 VNM), à l'intérieur du plafond. |
 
@@ -70,8 +70,10 @@ Ce sont des règles de consensus de ce dépôt, pas des promesses :
   [Vérifier un téléchargement](#vérifier-un-téléchargement)).
 - Les nouveaux algorithmes tournent d'abord sur le testnet public et ne s'activent sur le mainnet qu'à une hauteur
   annoncée à l'avance.
-- Une revue de sécurité publique et indépendante est prévue avant la version finale v1.0.0. D'ici là, les versions
-  actuelles sont des versions de testnet. Signaler une faille en privé : voir [SECURITY.md](SECURITY.md).
+- Aucune revue de sécurité indépendante n'a été faite. Le mainnet est lancé avec la revue interne et les rapports de
+  chercheurs extérieurs seulement ([docs/security-review-2026-12.md](docs/security-review-2026-12.md)) ; les limites
+  connues sont listées dans [WHITEPAPER.md](WHITEPAPER.md) §5. Les revues indépendantes sont les bienvenues. Signaler
+  une faille en privé : voir [SECURITY.md](SECURITY.md).
 
 ## Compilation
 
