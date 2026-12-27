@@ -408,3 +408,56 @@ func TestReorgKeepsTemplatesValid(t *testing.T) {
 		}
 	}
 }
+
+// One peer must not be able to blow up the orphan index: an orphan with too many inputs is not kept, and a peer
+// over its quota evicts its own orphans, not those relayed by other peers.
+func TestOrphanPoolLimits(t *testing.T) {
+	e := setup(t)
+	missing := func(seed byte, n int) ([]types.OutPoint, [][]byte) {
+		ops := make([]types.OutPoint, n)
+		scripts := make([][]byte, n)
+		for i := range ops {
+			ops[i].TxID[0], ops[i].TxID[1], ops[i].TxID[2], ops[i].TxID[31] = seed, byte(i), byte(i>>8), 0xee
+			scripts[i] = e.script
+		}
+		return ops, scripts
+	}
+
+	// Too many inputs: refused as an orphan, nothing stored, no parents to request.
+	ops, scripts := missing(1, mempool.MaxOrphanInputs+1)
+	big := e.spend(t, ops, scripts, 1000)
+	if parents, err := e.mp.ProcessTx(big, 9); err == nil || errors.Is(err, mempool.ErrOrphanTx) || len(parents) != 0 {
+		t.Fatalf("oversized orphan: %v %v", parents, err)
+	}
+	if e.mp.OrphanCount() != 0 || e.mp.AddOrphan(big, 9) {
+		t.Fatal("oversized orphan stored")
+	}
+	// At the limit it is kept.
+	ops, scripts = missing(2, mempool.MaxOrphanInputs)
+	if _, err := e.mp.ProcessTx(e.spend(t, ops, scripts, 1000), 9); !errors.Is(err, mempool.ErrOrphanTx) {
+		t.Fatalf("orphan at the input limit: %v", err)
+	}
+
+	// An honest orphan from peer 1, then peer 9 floods: peer 9 stays at its quota and peer 1's orphan survives.
+	ops, scripts = missing(3, 1)
+	honest := e.spend(t, ops, scripts, 1000)
+	if _, err := e.mp.ProcessTx(honest, 1); !errors.Is(err, mempool.ErrOrphanTx) {
+		t.Fatalf("honest orphan: %v", err)
+	}
+	for i := 0; i < 3*mempool.MaxOrphansPerPeer; i++ {
+		ops, scripts = missing(byte(10+i), 1)
+		if _, err := e.mp.ProcessTx(e.spend(t, ops, scripts, 1000), 9); !errors.Is(err, mempool.ErrOrphanTx) {
+			t.Fatalf("flood orphan %d: %v", i, err)
+		}
+	}
+	if got := e.mp.OrphanCount(); got != mempool.MaxOrphansPerPeer+1 {
+		t.Fatalf("orphans after flood: %d, want %d", got, mempool.MaxOrphansPerPeer+1)
+	}
+	if !e.mp.HaveOrphan(honest.TxID()) {
+		t.Fatal("the flood evicted another peer's orphan")
+	}
+	e.mp.RemoveOrphansFrom(9)
+	if e.mp.OrphanCount() != 1 {
+		t.Fatalf("orphans after peer 9 left: %d", e.mp.OrphanCount())
+	}
+}

@@ -27,6 +27,11 @@ const (
 	DefaultMaxOrphans = 100
 	OrphanExpiry      = 20 * time.Minute
 	MaxOrphanTxSize   = MaxStandardTxSize
+	// An orphan is indexed by the parent of each input and its missing parents are requested from the peer, so
+	// the inputs of one orphan are capped; a larger transaction is simply not kept until its parents are known.
+	MaxOrphanInputs = 100
+	// One peer may hold at most this many orphans; past it, its own oldest orphan makes room for the new one.
+	MaxOrphansPerPeer = 25
 )
 
 var (
@@ -121,6 +126,9 @@ func (m *Mempool) ProcessTx(tx *types.Tx, peer uint64) ([]types.Hash, error) {
 	if !errors.Is(err, ErrMissing) {
 		return nil, err
 	}
+	if len(tx.Inputs) > MaxOrphanInputs {
+		return nil, err
+	}
 	missing := m.missingParents(tx)
 	if len(missing) == 0 || !m.AddOrphan(tx, peer) {
 		return nil, err
@@ -147,9 +155,10 @@ func (m *Mempool) missingParents(tx *types.Tx) []types.Hash {
 }
 
 // AddOrphan stores tx until its parents arrive (bounded: expired orphans are dropped first, then the entry
-// expiring soonest). Returns false if tx is too large or already known.
+// expiring soonest; a peer over its quota loses its own oldest orphan first). Returns false if tx is too large,
+// has too many inputs or is already known.
 func (m *Mempool) AddOrphan(tx *types.Tx, peer uint64) bool {
-	if len(tx.Bytes()) > MaxOrphanTxSize || tx.IsCoinbase() {
+	if len(tx.Bytes()) > MaxOrphanTxSize || len(tx.Inputs) > MaxOrphanInputs || tx.IsCoinbase() {
 		return false
 	}
 	id := tx.TxID()
@@ -159,6 +168,19 @@ func (m *Mempool) AddOrphan(tx *types.Tx, peer uint64) bool {
 		return false
 	}
 	m.expireOrphansLocked(time.Now())
+	var mine int
+	var oldestMine *orphan
+	for _, o := range m.orphans {
+		if o.peer == peer {
+			mine++
+			if oldestMine == nil || o.expires.Before(oldestMine.expires) {
+				oldestMine = o
+			}
+		}
+	}
+	if mine >= MaxOrphansPerPeer {
+		m.removeOrphanLocked(oldestMine.id)
+	}
 	for len(m.orphans) >= max(m.MaxOrphans, 1) {
 		var victim *orphan
 		for _, o := range m.orphans {

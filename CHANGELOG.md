@@ -6,6 +6,13 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
 
 ## [Unreleased]
 
+- **mempool: one peer could make the orphan pool use far more memory and CPU than its limits suggest** (reported
+  privately by cezo484, 2026-12-27). The pool held at most 100 transactions of 100,000 bytes, but an orphan was
+  indexed by the parent of every input, with no limit on inputs: 100 orphans of about 2,400 inputs each cost a node
+  about 120 MiB of memory and several seconds of CPU for 9.4 MiB sent, could be repeated, and pushed other peers'
+  orphans out. Now an orphan has at most 100 inputs (a larger transaction is not kept until its parents are known)
+  and one peer holds at most 25 orphans, its own oldest making room for a new one. Node policy only. Regression test:
+  `TestOrphanPoolLimits`.
 - **node rule, mainnet only: finality starts at height 1,440 (about one day) instead of 10,080 (one week).** Not a
   block-validity rule; it changes from which height a node refuses to reorganize final blocks. Reason: a miner far
   stronger than the network on two or three algorithms can outweigh the honest chain (WHITEPAPER §5), and finality
