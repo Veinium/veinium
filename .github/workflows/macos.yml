@@ -1,10 +1,9 @@
 name: macos
 
-# Separate from ci.yml: GitHub sometimes has no macOS runner to give. Check this workflow by hand before a release.
+# Separate from ci.yml and started by hand only: GitHub has repeatedly had no hosted macOS runner to give this
+# repository (the job was cancelled unacquired after 15 minutes, with no test run). Start it before a release.
+# ci.yml still cross-compiles darwin/amd64 and darwin/arm64 on every push.
 on:
-  push:
-    branches: [main]
-    tags: ["v*"]
   workflow_dispatch:
 
 permissions:

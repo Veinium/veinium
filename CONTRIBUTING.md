@@ -56,7 +56,7 @@ and load tests (see the README).
 
 - One logical change per commit. Subject line `area: what changed` (for example `node/p2p: cap addr messages`),
   imperative or descriptive, no trailing period.
-- Pull requests use the template; CI (vet, tests on Linux/Windows/macOS, race, integration, the six-platform build
+- Pull requests use the template; CI (vet, tests on Linux/Windows, race, integration, the six-platform build
   and the reproducible-release check) must be green.
 - Line endings are LF for Go, Markdown and shell files (`.gitattributes`); `.editorconfig` sets the rest.
 

@@ -24,7 +24,8 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
   parent rule.
 - docs: the documents no longer say that an independent security review is planned before v1.0.0. None has been done;
   the mainnet launches with the internal review and the reports of outside researchers only.
-- ci: the macOS tests run in their own workflow, so a runner GitHub cannot provide no longer turns `ci` red.
+- ci: the macOS tests run in their own workflow, started by hand before a release: GitHub repeatedly had no hosted
+  macOS runner to give, and the unacquired job showed as a failure with no test run. Every push still builds macOS.
 - build: the Go module path is now `github.com/Veinium/veinium`, the path of the public repository (it was `vein`). Every internal import and the `-X …/internal/version.Version` linker flag follow. No behaviour, consensus rule or file format changes.
 - docs: README and CONTRIBUTING state the Go version that `go.mod` requires (Go 1.27.5 or newer; they said 1.27). A test now fails when the module path differs from the repository path or when a document states another Go version than `go.mod`.
 

@@ -15,7 +15,7 @@ The review covers the testnet code at commit `c5d5942` and later. Problems are r
 | Secret scanning + push protection | Blocks credentials from entering the repository | Enabled |
 | Private vulnerability reporting | Confidential reports through GitHub | Enabled |
 | Dependabot | Dependency and GitHub Actions updates | Weekly |
-| CI | vet, tests on Linux, Windows and macOS, race detector, 3-node integration, reproducible release | Every push |
+| CI | vet, tests on Linux and Windows, race detector, 3-node integration, reproducible release (macOS tests: by hand before a release) | Every push |
 
 GitHub Actions are pinned by commit hash, and the `main` branch refuses force pushes and deletion.
 

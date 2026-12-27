@@ -62,7 +62,8 @@ These are consensus rules in this repository, not promises:
 ## Security status
 
 - Every hash function is checked against official test vectors; the repository has 100+ test files, fuzz tests, and
-  CI on Linux, Windows and macOS with the race detector, an integration test and a reproducible-build check.
+  CI on Linux and Windows with the race detector, an integration test and a reproducible-build check (macOS is
+  built on every push; its tests are started by hand before a release).
 - Releases are reproducible and their `SHA256SUMS` is signed with the Ed25519 release key (see
   [Verify a download](#verify-a-download)).
 - New algorithms run on the public testnet first and activate on mainnet only at a height announced in advance.
