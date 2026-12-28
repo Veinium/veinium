@@ -15,9 +15,10 @@ import (
 
 // DNSSeeds lists the DNS seeds per network, asked when the address book is empty (a fresh install). One host serves
 // every network: each node dials the port of its own network (7740 mainnet, 17740 testnet). Regtest never seeds.
+// The two names point to machines in different datacenters; a name that does not resolve is skipped.
 var DNSSeeds = map[string][]string{
-	"mainnet": {"seed.veinium.org"},
-	"testnet": {"seed.veinium.org"},
+	"mainnet": {"seed.veinium.org", "seed2.veinium.org"},
+	"testnet": {"seed.veinium.org", "seed2.veinium.org"},
 	"regtest": {},
 }
 

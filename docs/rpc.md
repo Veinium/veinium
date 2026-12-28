@@ -46,7 +46,7 @@ named as in the registry: sha256d, scrypt, kawpow, x11, groestl, equihash200, eq
 | `estimatesmartfee` | `estimatesmartfee conf_target` | fee rate (VNM/kB) for confirmation within conf_target blocks |
 | `generatetoaddress` | `generatetoaddress nblocks address [algo] [aux]` | regtest/testnet CPU mining |
 | `getauxblock` | `getauxblock [hash auxpowhex]` | Namecoin-style merged mining |
-| `getblocktemplate` | `getblocktemplate [{"algo":"sha256d"\|"scrypt"}]` |  |
+| `getblocktemplate` | `getblocktemplate [{"algo":"sha256d"\|"scrypt"\|"x11"\|"groestl"}]` |  |
 | `getmininginfo` | `getmininginfo` | per-algo difficulty, reward and network hash rate |
 | `getnetworkhashps` | `getnetworkhashps [nblocks=120] [height=-1\|algo] [algo]` | estimated hashes per second |
 | `submitauxblock` | `submitauxblock hash auxpowhex [parenttag]` |  |

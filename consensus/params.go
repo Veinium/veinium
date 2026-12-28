@@ -214,7 +214,7 @@ func (p *Params) setPowLimits(bits [types.NumAlgos]uint32) {
 	}
 }
 
-// MainNetLaunchTime is the announced mainnet fair launch: Friday 2027-01-02 17:00:00 UTC (18:00 Paris).
+// MainNetLaunchTime is the announced mainnet fair launch: Saturday 2027-01-02 17:00:00 UTC (18:00 Paris).
 const MainNetLaunchTime int64 = 1798909200
 
 // FastStartMinBlocks is the smallest LWMA window used by FastStartLWMA.

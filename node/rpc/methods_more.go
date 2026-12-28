@@ -638,7 +638,7 @@ var usage = map[string]string{
 	"createauxblock":           "createauxblock address [algo=sha256d]: merged-mining work",
 	"submitauxblock":           "submitauxblock hash auxpowhex [parenttag]",
 	"getauxblock":              "getauxblock [hash auxpowhex]: Namecoin-style merged mining",
-	"getblocktemplate":         `getblocktemplate [{"algo":"sha256d"|"scrypt"}]`,
+	"getblocktemplate":         `getblocktemplate [{"algo":"sha256d"|"scrypt"|"x11"|"groestl"}]`,
 	"submitblock":              "submitblock hexdata",
 	"generatetoaddress":        "generatetoaddress nblocks address [algo] [aux]: regtest/testnet CPU mining",
 	"estimatesmartfee":         "estimatesmartfee conf_target: fee rate (VNM/kB) for confirmation within conf_target blocks",

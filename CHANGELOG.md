@@ -6,6 +6,8 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
 
 ## [Unreleased]
 
+- p2p: a second DNS seed, `seed2.veinium.org`, on a machine in another datacenter, so a new node can still find
+  peers when the first seed is down. A seed name that does not resolve is skipped.
 - **mempool: one peer could make the orphan pool use far more memory and CPU than its limits suggest** (reported
   privately by cezo484, 2026-12-27). The pool held at most 100 transactions of 100,000 bytes, but an orphan was
   indexed by the parent of every input, with no limit on inputs: 100 orphans of about 2,400 inputs each cost a node
