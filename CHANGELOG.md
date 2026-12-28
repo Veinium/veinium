@@ -6,6 +6,9 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
 
 ## [Unreleased]
 
+- warnings: when the last 6 blocks all come from one algorithm and the last one is more than 5 minutes old,
+  `getblockchaininfo`, `getmininginfo` and `getnetworkinfo` say that the chain is waiting for a block from another
+  algorithm (the rest rule), where a waiting chain used to look like a network fault.
 - mining RPC: before the announced mainnet launch the node hands out no work. `getblocktemplate`,
   `createauxblock` and `getauxblock` return error -10, "mining has not started: mainnet mining starts at
   2027-01-02 17:00:00 UTC (in …)", where they used to return a template dated now, which could only produce
@@ -14,8 +17,8 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
 - testnet/regtest: `generatetoaddress` starts again on a new template when another block takes the height it was
   searching, where it used to finish its search on the old parent and produce a side-branch block. On 2026-12-28
   this left the public testnet without a new block for 18 minutes. It also stops when its caller goes away: the
-  node used to keep one CPU core busy until the search ended, even after the client had given up. Both apply to
-  the direct algorithms. The command does not exist on mainnet.
+  node used to keep one CPU core busy until the search ended, even after the client had given up; and a running
+  search no longer delays the node's shutdown. All of this applies to the direct algorithms. The command does not exist on mainnet.
 - changelog: the version links at the bottom pointed to a repository that does not exist; they now point to the
   releases published on GitHub (testnet7 to testnet17).
 - p2p: a second DNS seed, `seed2.veinium.org`, on a machine in another datacenter, so a new node can still find

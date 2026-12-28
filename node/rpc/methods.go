@@ -202,6 +202,10 @@ func (s *Server) isIBD() bool {
 // (2 hours at 60 s), far beyond normal variance.
 const staleTipSpacings = 120
 
+// restingTipSpacings: a tip this many target spacings old that ends a full run of one algo gets the rest-rule
+// warning (5 minutes on a 60 s chain).
+const restingTipSpacings = 5
+
 // warnings describes conditions an operator must see: no peers, a tip that is old, and bans that may come from
 // this node being behind a rule change. It is "" when the node looks healthy.
 func (s *Server) warnings() string {
@@ -216,6 +220,18 @@ func (s *Server) warnings() string {
 		}
 		if bans > 0 && (peers == 0 || stale) {
 			w = append(w, fmt.Sprintf("%d peer address(es) banned: if their blocks follow rules this release does not know, upgrade and run clearbanned", bans))
+		}
+	}
+	// Rest rule (SPEC §4): after MaxConsecutive blocks of one algo the next block must come from another one. If
+	// nobody mines another algo the chain waits; say so, it is otherwise indistinguishable from a network fault.
+	if p := s.b.Params; p.MaxConsecutive > 0 && p.NumEnabled(tip.Height+1) >= 2 && age > restingTipSpacings*p.TargetSpacing {
+		n := 0
+		for x := tip; x != nil && n < p.MaxConsecutive && x.Algo == tip.Algo; x = x.Parent {
+			n++
+		}
+		if n >= p.MaxConsecutive {
+			w = append(w, fmt.Sprintf("the last %d blocks are all %s and the last one is %d minutes old: the chain is waiting for a block from another algorithm",
+				n, types.AlgoName(tip.Algo), age/60))
 		}
 	}
 	if stale {

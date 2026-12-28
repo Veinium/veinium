@@ -101,6 +101,8 @@ type Server struct {
 	pass     string
 	log      *log.Logger
 	handlers map[string]handler
+	// stop ends the context every request derives from, so a long generatetoaddress search ends with the server.
+	stop context.CancelFunc
 }
 
 type handler func(s *Server, ps []json.RawMessage) (any, error)
@@ -133,7 +135,10 @@ func (s *Server) Start() error {
 		return err
 	}
 	s.ln = ln
-	s.srv = &http.Server{Handler: s, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 60 * time.Second,
+	base, stop := context.WithCancel(context.Background())
+	s.stop = stop
+	s.srv = &http.Server{Handler: s, BaseContext: func(net.Listener) context.Context { return base },
+		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 60 * time.Second,
 		// Long WriteTimeout: generatetoaddress on testnet can run for minutes.
 		WriteTimeout: 30 * time.Minute, IdleTimeout: 120 * time.Second, MaxHeaderBytes: 1 << 16}
 	go s.srv.Serve(ln)
@@ -154,6 +159,9 @@ func (s *Server) Credentials() (string, string) { return s.user, s.pass }
 
 // Stop shuts the server down and removes the cookie file.
 func (s *Server) Stop() {
+	if s.stop != nil {
+		s.stop()
+	}
 	if s.srv != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		s.srv.Shutdown(ctx)

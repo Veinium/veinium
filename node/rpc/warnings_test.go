@@ -44,3 +44,34 @@ func TestWarningsShowAStalledNode(t *testing.T) {
 		t.Fatalf("warnings differ: network %q, mining %q, chain %q", net["warnings"], mining["warnings"], w)
 	}
 }
+
+// Six blocks in a row from one algo and nobody mining another one: the chain waits (rest rule). The node says so
+// after five minutes instead of looking broken.
+func TestWarningsNameTheRestRule(t *testing.T) {
+	tn := startNode(t, "u", "p")
+	var addr string
+	tn.call(t, &addr, "getnewaddress")
+	var hashes []string
+	tn.call(t, &hashes, "generatetoaddress", 1, addr, "scrypt")
+	for i := 0; i < 6; i++ {
+		tn.call(t, &hashes, "generatetoaddress", 1, addr, "sha256d")
+	}
+	var info map[string]any
+	tn.call(t, &info, "getblockchaininfo")
+	if w := info["warnings"].(string); strings.Contains(w, "another algorithm") {
+		t.Fatalf("fresh tip: no rest warning expected, got %q", w)
+	}
+	tn.clk.Advance(20 * 60)
+	tn.call(t, &info, "getblockchaininfo")
+	w := info["warnings"].(string)
+	if !strings.Contains(w, "the last 6 blocks are all sha256d") || !strings.Contains(w, "waiting for a block from another algorithm") {
+		t.Fatalf("resting chain: warnings %q", w)
+	}
+	// One block of another algo and the warning is gone.
+	tn.call(t, &hashes, "generatetoaddress", 1, addr, "scrypt")
+	tn.clk.Advance(20 * 60)
+	tn.call(t, &info, "getblockchaininfo")
+	if w := info["warnings"].(string); strings.Contains(w, "another algorithm") {
+		t.Fatalf("after a scrypt block: %q", w)
+	}
+}
