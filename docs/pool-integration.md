@@ -35,7 +35,11 @@ RPC stays on 127.0.0.1. Do not prune. Keep the node's clock synced (NTP). Full g
    parent tag, e.g. `LTC`, as 3rd parameter), as well as the Veinium layout with an 8-byte tag.
 4. Results follow BIP22: `null`/`true` accepted, `duplicate`, `inconclusive` (valid but another block won the
    race at that height: not an error), or a rejection reason.
-5. An algo that mined the previous 6 blocks is "resting": `createauxblock` returns an error for it until another
+5. Before the mainnet launch (2027-01-02 17:00:00 UTC) `createauxblock`, `getauxblock` and `getblocktemplate`
+   return error code -10, "mining has not started: mainnet mining starts at 2027-01-02 17:00:00 UTC (in …)".
+   Keep the stratum connections open and ask again: work is handed out from the launch second on the node's own
+   clock (run NTP), and a block dated before the launch is invalid.
+6. An algo that mined the previous 6 blocks is "resting": `createauxblock` returns an error for it until another
    algo extends the tip. Keep mining the parent normally; the next template comes as soon as it is valid again.
 
 Byte-level details for every parent family (80-byte headers, KawPow/FiroPoW, Equihash, Monero):

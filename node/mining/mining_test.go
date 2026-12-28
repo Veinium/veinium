@@ -163,3 +163,38 @@ func TestAuxCache(t *testing.T) {
 		t.Fatal("older template dropped while still within the cache window")
 	}
 }
+
+// Mainnet has an announced launch time: before it the node hands out no work at all, and from that second on the
+// template's time and minimum time are never earlier than the launch (a block dated before it is invalid).
+func TestNoWorkBeforeLaunch(t *testing.T) {
+	p := consensus.MainNetParams()
+	c, err := chain.OpenWithOptions(t.TempDir(), p, log.New(io.Discard, "", 0), chain.Options{NoSync: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+	now := p.LaunchTime - 1
+	c.Now = func() int64 { return now }
+	for _, tc := range []struct {
+		algo int
+		aux  bool
+	}{{types.AlgoSHA256D, false}, {types.AlgoX11, false}, {types.AlgoSHA256D, true}, {types.AlgoKawPow, true}} {
+		if _, err := mining.NewTemplate(c, nil, tc.algo, tc.aux, payScript); !errors.Is(err, mining.ErrBeforeLaunch) {
+			t.Fatalf("%s aux=%v one second before launch: %v", types.AlgoName(tc.algo), tc.aux, err)
+		}
+	}
+	if _, err := mining.NewAuxCache().Get(c, nil, types.AlgoScrypt, payScript); !errors.Is(err, mining.ErrBeforeLaunch) {
+		t.Fatalf("aux cache before launch: %v", err)
+	}
+	now = p.LaunchTime
+	tpl, err := mining.NewTemplate(c, nil, types.AlgoScrypt, false, payScript)
+	if err != nil {
+		t.Fatalf("at launch: %v", err)
+	}
+	if int64(tpl.Block.Header.Time) != p.LaunchTime || tpl.MinTime != p.LaunchTime || tpl.Height != 1 {
+		t.Fatalf("at launch: time %d mintime %d height %d", tpl.Block.Header.Time, tpl.MinTime, tpl.Height)
+	}
+	if err := consensus.CheckHeaderContextual(&tpl.Block.Header, c.Tip(), p, now); err != nil {
+		t.Fatalf("the launch template's header must be acceptable: %v", err)
+	}
+}

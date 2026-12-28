@@ -23,6 +23,10 @@ import (
 // another algo (consensus ErrMaxConsecutive); no template is built for it until another algo extends the tip.
 var ErrAlgoResting = errors.New("algo resting (max consecutive blocks reached)")
 
+// ErrBeforeLaunch: the network has an announced launch time (mainnet) and the node's clock has not reached it.
+// No work is handed out: a block dated before the launch is invalid, so mining now could only waste hashrate.
+var ErrBeforeLaunch = errors.New("mining has not started")
+
 // BlockVersionBase is the base header version (BIP9-style top bits); algo and aux flag are OR-ed in.
 const BlockVersionBase = 0x20000000
 
@@ -90,6 +94,16 @@ func NewTemplate(c *chain.Chain, mp *mempool.Mempool, algo int, aux bool, payScr
 	}
 	t.MinTime = tip.MedianTimePast() + 1
 	now := c.Now()
+	if p.LaunchTime > 0 {
+		if now < p.LaunchTime {
+			return nil, fmt.Errorf("%w: %s mining starts at %s (in %s)", ErrBeforeLaunch, p.Name,
+				time.Unix(p.LaunchTime, 0).UTC().Format("2006-01-02 15:04:05 UTC"),
+				(time.Duration(p.LaunchTime-now) * time.Second).String())
+		}
+		if t.MinTime < p.LaunchTime {
+			t.MinTime = p.LaunchTime
+		}
+	}
 	if now < t.MinTime {
 		now = t.MinTime
 	}
@@ -152,8 +166,11 @@ func SolveDirect(b *types.Block, maxTries uint64) error {
 			b.Header.Time++
 		}
 	}
-	return errors.New("no solution found")
+	return ErrNoSolution
 }
+
+// ErrNoSolution: SolveDirect used all its tries without meeting the target.
+var ErrNoSolution = errors.New("no solution found")
 
 // RegtestMoneroSeed and RegtestMoneroHeight fix the RandomX seed key and Monero height of synthetic Monero parents
 // (one seed epoch, so the seed-epoch rule always holds; one 256 MiB light cache).

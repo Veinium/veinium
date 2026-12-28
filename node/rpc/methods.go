@@ -2,6 +2,7 @@ package rpc
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
@@ -676,7 +677,7 @@ func createAuxBlock(s *Server, ps []json.RawMessage) (any, error) {
 	}
 	t, err := s.b.Aux.Get(s.b.Chain, s.b.Mempool, algo, consensus.P2PKHScript(pkh))
 	if err != nil {
-		return nil, newErr(ErrMisc, "%v", err)
+		return nil, templateErr(err)
 	}
 	return auxBlockJSON(t, s.b.Params), nil
 }
@@ -872,7 +873,7 @@ func getBlockTemplate(s *Server, ps []json.RawMessage) (any, error) {
 	}
 	t, err := mining.NewTemplate(s.b.Chain, s.b.Mempool, algo, false, []byte{0x51})
 	if err != nil {
-		return nil, newErr(ErrMisc, "%v", err)
+		return nil, templateErr(err)
 	}
 	b := t.Block
 	pos := map[types.Hash]int{}
@@ -972,6 +973,12 @@ func bip22(err error, c *chain.Chain, h types.Hash) any {
 }
 
 func generateToAddress(s *Server, ps []json.RawMessage) (any, error) {
+	return generateToAddressCtx(context.Background(), s, ps)
+}
+
+// generateToAddressCtx stops searching when ctx ends (the client went away or gave up waiting): the node must not
+// keep a CPU core busy for a caller that no longer listens.
+func generateToAddressCtx(ctx context.Context, s *Server, ps []json.RawMessage) (any, error) {
 	if err := argCount(ps, 2, 4, "generatetoaddress nblocks address [algo=sha256d] [aux=false]"); err != nil {
 		return nil, err
 	}
@@ -1012,7 +1019,10 @@ func generateToAddress(s *Server, ps []json.RawMessage) (any, error) {
 		if a < 0 {
 			a = defaultGenerateAlgo(s.b.Chain, s.b.Params)
 		}
-		h, err := MineBlock(s.b.Chain, s.b.Mempool, a, aux, consensus.P2PKHScript(pkh))
+		if ctx.Err() != nil {
+			return nil, newErr(ErrMisc, "%v", errGenerateStopped)
+		}
+		h, err := mineBlock(ctx, s.b.Chain, s.b.Mempool, a, aux, consensus.P2PKHScript(pkh))
 		if err != nil {
 			return nil, newErr(ErrMisc, "%v", err)
 		}
@@ -1036,6 +1046,13 @@ func defaultGenerateAlgo(c *chain.Chain, p *consensus.Params) int {
 
 // MineBlock builds, solves (CPU) and submits one block (regtest/testnet helper).
 func MineBlock(c *chain.Chain, mp *mempool.Mempool, algo int, aux bool, payScript []byte) (types.Hash, error) {
+	return mineBlock(context.Background(), c, mp, algo, aux, payScript)
+}
+
+// errGenerateStopped: the caller of generatetoaddress went away during the search.
+var errGenerateStopped = errors.New("generatetoaddress: stopped, the client went away")
+
+func mineBlock(ctx context.Context, c *chain.Chain, mp *mempool.Mempool, algo int, aux bool, payScript []byte) (types.Hash, error) {
 	t, err := mining.NewTemplate(c, mp, algo, aux, payScript)
 	if err != nil {
 		return types.Hash{}, err
@@ -1047,13 +1064,51 @@ func MineBlock(c *chain.Chain, mp *mempool.Mempool, algo int, aux bool, payScrip
 			return types.Hash{}, err
 		}
 		b.AuxPow = a
-	} else if err := mining.SolveDirect(b, 1<<32); err != nil {
-		return types.Hash{}, err
+	} else {
+		stale, err := solveUnlessStale(b, 1<<32, func() bool { return ctx.Err() != nil || c.Tip().Hash != b.Header.PrevBlock })
+		if err != nil {
+			return types.Hash{}, err
+		}
+		if ctx.Err() != nil {
+			return types.Hash{}, errGenerateStopped
+		}
+		if stale {
+			return mineBlock(ctx, c, mp, algo, aux, payScript)
+		}
 	}
 	if err := c.ProcessBlock(b); err != nil {
 		return types.Hash{}, err
 	}
 	return b.Hash(), nil
+}
+
+// solveUnlessStale grinds b's header nonce in short runs (SolveDirect continues from the nonce it stopped at) and
+// gives up, returning true, as soon as stale reports that another block took this height: a slow CPU search must
+// not keep working on an old parent.
+func solveUnlessStale(b *types.Block, maxTries uint64, stale func() bool) (bool, error) {
+	const run = 256
+	for tries := uint64(0); tries < maxTries; tries += run {
+		err := mining.SolveDirect(b, run)
+		if err == nil {
+			return false, nil
+		}
+		if !errors.Is(err, mining.ErrNoSolution) {
+			return false, err
+		}
+		if stale() {
+			return true, nil
+		}
+	}
+	return false, mining.ErrNoSolution
+}
+
+// templateErr maps a template error to an RPC error. Before the announced launch the code is -10 (the code
+// Bitcoin Core uses while it cannot hand out work yet), so pool software waits and asks again.
+func templateErr(err error) *Error {
+	if errors.Is(err, mining.ErrBeforeLaunch) {
+		return newErr(ErrInInitialDownload, "%v", err)
+	}
+	return newErr(ErrMisc, "%v", err)
 }
 
 // ---- network

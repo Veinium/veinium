@@ -6,6 +6,18 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
 
 ## [Unreleased]
 
+- mining RPC: before the announced mainnet launch the node hands out no work. `getblocktemplate`,
+  `createauxblock` and `getauxblock` return error -10, "mining has not started: mainnet mining starts at
+  2027-01-02 17:00:00 UTC (in …)", where they used to return a template dated now, which could only produce
+  invalid blocks. From the launch second the template's time and minimum time are never before the launch. Pools
+  can therefore connect their node and their miners days ahead. No consensus rule changes.
+- testnet/regtest: `generatetoaddress` starts again on a new template when another block takes the height it was
+  searching, where it used to finish its search on the old parent and produce a side-branch block. On 2026-12-28
+  this left the public testnet without a new block for 18 minutes. It also stops when its caller goes away: the
+  node used to keep one CPU core busy until the search ended, even after the client had given up. Both apply to
+  the direct algorithms. The command does not exist on mainnet.
+- changelog: the version links at the bottom pointed to a repository that does not exist; they now point to the
+  releases published on GitHub (testnet7 to testnet17).
 - p2p: a second DNS seed, `seed2.veinium.org`, on a machine in another datacenter, so a new node can still find
   peers when the first seed is down. A seed name that does not resolve is skipped.
 - **mempool: one peer could make the orphan pool use far more memory and CPU than its limits suggest** (reported
@@ -515,8 +527,15 @@ First public testnet (three algorithms, magic "vnm", genesis `00004a02…f1d1`, 
   (VNM): `veiniumd`, `veinium-cli`.
 - README (EN/FR), whitepaper, MIT license, SPEC.
 
-[Unreleased]: https://github.com/veinium/vein-core/compare/v1.0.0-testnet4...HEAD
-[1.0.0-testnet4]: https://github.com/veinium/vein-core/releases/tag/v1.0.0-testnet4
-[1.0.0-testnet3]: https://github.com/veinium/vein-core/releases/tag/v1.0.0-testnet3
-[1.0.0-testnet2]: https://github.com/veinium/vein-core/releases/tag/v1.0.0-testnet2
-[1.0.0-testnet1]: https://github.com/veinium/vein-core/releases/tag/v1.0.0-testnet1
+[Unreleased]: https://github.com/Veinium/veinium/compare/v1.0.0-testnet17...HEAD
+[1.0.0-testnet17]: https://github.com/Veinium/veinium/releases/tag/v1.0.0-testnet17
+[1.0.0-testnet16]: https://github.com/Veinium/veinium/releases/tag/v1.0.0-testnet16
+[1.0.0-testnet15]: https://github.com/Veinium/veinium/releases/tag/v1.0.0-testnet15
+[1.0.0-testnet14]: https://github.com/Veinium/veinium/releases/tag/v1.0.0-testnet14
+[1.0.0-testnet13]: https://github.com/Veinium/veinium/releases/tag/v1.0.0-testnet13
+[1.0.0-testnet12]: https://github.com/Veinium/veinium/releases/tag/v1.0.0-testnet12
+[1.0.0-testnet11]: https://github.com/Veinium/veinium/releases/tag/v1.0.0-testnet11
+[1.0.0-testnet10]: https://github.com/Veinium/veinium/releases/tag/v1.0.0-testnet10
+[1.0.0-testnet9]: https://github.com/Veinium/veinium/releases/tag/v1.0.0-testnet9
+[1.0.0-testnet8]: https://github.com/Veinium/veinium/releases/tag/v1.0.0-testnet8
+[1.0.0-testnet7]: https://github.com/Veinium/veinium/releases/tag/v1.0.0-testnet7

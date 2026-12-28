@@ -222,13 +222,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		out := make([]any, 0, len(reqs))
 		for _, raw := range reqs {
-			resp, _ := s.handleOne(raw)
+			resp, _ := s.handleOne(r.Context(), raw)
 			out = append(out, resp)
 		}
 		writeJSON(w, http.StatusOK, out)
 		return
 	}
-	resp, status := s.handleOne(trimmed)
+	resp, status := s.handleOne(r.Context(), trimmed)
 	writeJSON(w, status, resp)
 }
 
@@ -243,7 +243,7 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 }
 
 // handleOne executes one request and returns (response object, HTTP status for non-batch use).
-func (s *Server) handleOne(raw []byte) (any, int) {
+func (s *Server) handleOne(ctx context.Context, raw []byte) (any, int) {
 	var req request
 	if err := json.Unmarshal(raw, &req); err != nil {
 		return response{Error: newErr(ErrParse, "Parse error"), ID: json.RawMessage("null")}, http.StatusInternalServerError
@@ -252,7 +252,7 @@ func (s *Server) handleOne(raw []byte) (any, int) {
 		req.ID = json.RawMessage("null")
 	}
 	v2 := req.JSONRPC == "2.0"
-	result, rerr := s.call(req.Method, req.Params)
+	result, rerr := s.call(ctx, req.Method, req.Params)
 	if v2 {
 		if rerr != nil {
 			return response2{JSONRPC: "2.0", Error: rerr, ID: req.ID}, http.StatusOK
@@ -275,7 +275,9 @@ func (s *Server) handleOne(raw []byte) (any, int) {
 	return response{Result: result, ID: req.ID}, http.StatusOK
 }
 
-func (s *Server) call(method string, rawParams json.RawMessage) (res any, rerr *Error) {
+// call runs one method. ctx is the HTTP request's context: it ends when the client goes away, which only the
+// long-running generatetoaddress looks at.
+func (s *Server) call(ctx context.Context, method string, rawParams json.RawMessage) (res any, rerr *Error) {
 	if method == "" {
 		return nil, newErr(ErrInvalidRequest, "Method must be a string")
 	}
@@ -301,7 +303,13 @@ func (s *Server) call(method string, rawParams json.RawMessage) (res any, rerr *
 			res, rerr = nil, newErr(ErrInternal, "internal error")
 		}
 	}()
-	out, err := h(s, ps)
+	var out any
+	var err error
+	if method == "generatetoaddress" {
+		out, err = generateToAddressCtx(ctx, s, ps)
+	} else {
+		out, err = h(s, ps)
+	}
 	if err != nil {
 		var e *Error
 		if errors.As(err, &e) {
