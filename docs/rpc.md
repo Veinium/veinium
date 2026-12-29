@@ -18,7 +18,7 @@ curl -s --user "$(cat ~/.veinium/testnet3/.cookie)" -H 'content-type: applicatio
 Notation: `[x]` is optional, `[x=v]` optional with default v, `a|b` one of the values. Algorithms are
 named as in the registry: sha256d, scrypt, kawpow, x11, groestl, equihash200, equihash144, randomx, sha512256d, skein, qubit, odocrypt, firopow.
 
-54 methods: [Blockchain](#blockchain) (13) · [Mining (direct and merged)](#mining-direct-and-merged) (9) · [Network](#network) (7) · [Raw transactions and mempool](#raw-transactions-and-mempool) (4) · [Wallet](#wallet) (18) · [Control](#control) (3)
+55 methods: [Blockchain](#blockchain) (13) · [Mining (direct and merged)](#mining-direct-and-merged) (10) · [Network](#network) (7) · [Raw transactions and mempool](#raw-transactions-and-mempool) (4) · [Wallet](#wallet) (18) · [Control](#control) (3)
 
 ## Blockchain
 
@@ -49,6 +49,7 @@ named as in the registry: sha256d, scrypt, kawpow, x11, groestl, equihash200, eq
 | `getblocktemplate` | `getblocktemplate [{"algo":"sha256d"\|"scrypt"\|"x11"\|"groestl"}]` |  |
 | `getmininginfo` | `getmininginfo` | per-algo difficulty, reward and network hash rate |
 | `getnetworkhashps` | `getnetworkhashps [nblocks=120] [height=-1\|algo] [algo]` | estimated hashes per second |
+| `launchblock` | `launchblock bitcoinheaderhex address` | mine block 1, which must carry the header of a Bitcoin block stamped at or after the launch time (mainnet, while the chain is at height 0) |
 | `submitauxblock` | `submitauxblock hash auxpowhex [parenttag]` |  |
 | `submitblock` | `submitblock hexdata` |  |
 
