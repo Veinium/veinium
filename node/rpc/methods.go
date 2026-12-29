@@ -235,6 +235,10 @@ func (s *Server) warnings() string {
 				n, types.AlgoName(tip.Algo), age/60))
 		}
 	}
+	// Launch (SPEC §6): after the launch time the chain stays at height 0 until someone makes block 1.
+	if p := s.b.Params; tip.Height == 0 && p.LaunchAnchorActive(1) && s.b.Chain.Now() >= p.LaunchTime {
+		w = append(w, "the launch time has passed and the chain is waiting for block 1, which needs a Bitcoin block stamped after the launch time (launchblock)")
+	}
 	if stale {
 		w = append(w, fmt.Sprintf("the last block is %d hours old: the node may be out of sync or need a newer release", age/3600))
 	}

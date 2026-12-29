@@ -51,6 +51,11 @@ func TestLaunchBlockRPC(t *testing.T) {
 	wantErr("before block 1", "code -10: mining has not started: waiting for the launch block", "getblocktemplate", gbt)
 	wantErr("before block 1", "code -10", "createauxblock", addr, "kawpow")
 	wantErr("before block 1", "waiting for the launch block", "generatetoaddress", 1, addr)
+	var info map[string]any
+	tn.call(t, &info, "getblockchaininfo")
+	if w := info["warnings"].(string); !strings.Contains(w, "waiting for block 1") {
+		t.Fatalf("warnings before block 1: %q", w)
+	}
 	wantErr("bad header", "80 bytes of hex", "launchblock", "00", addr)
 	wantErr("bad header", "proof of work is invalid", "launchblock", launchBTCHeader[:158]+"00", addr)
 	wantErr("bad address", "", "launchblock", launchBTCHeader, "not-an-address")
@@ -63,6 +68,10 @@ func TestLaunchBlockRPC(t *testing.T) {
 		t.Fatalf("launch block height %v", blk["height"])
 	}
 	wantErr("after block 1", "already started", "launchblock", launchBTCHeader, addr)
+	tn.call(t, &info, "getblockchaininfo")
+	if w := info["warnings"].(string); strings.Contains(w, "waiting for block 1") {
+		t.Fatalf("warnings after block 1: %q", w)
+	}
 	var tpl map[string]any
 	tn.call(t, &tpl, "getblocktemplate", gbt)
 	if tpl["height"].(float64) != 2 {

@@ -48,7 +48,12 @@ Guides : [faire tourner un nœud](docs/running-a-node.fr.md) (Windows, Linux, ma
 Ce sont des règles de consensus de ce dépôt, pas des promesses :
 
 - **Aucun minage anticipé.** Tout bloc du mainnet après la genèse doit être horodaté au plus tôt le 2027-01-02 à
-  17:00 UTC (`LaunchTime` 1798909200). Les développeurs ne peuvent pas miner avant tout le monde.
+  17:00 UTC (`LaunchTime` 1798909200), et le bloc 1 doit contenir l'en-tête d'un bloc Bitcoin daté de cette heure
+  ou d'après (`CheckLaunchAnchor`), que personne ne peut connaître à l'avance : aucune partie de la chaîne ne peut
+  être calculée avant le lancement, ni par les développeurs ni par qui que ce soit. Le minage démarre avec le
+  premier bloc Bitcoin après 17:00 UTC, en moyenne une dizaine de minutes plus tard. Limites : un mineur Bitcoin
+  peut dater son bloc jusqu'à deux heures en avance, et fabriquer un tel en-tête coûte environ un demi-bloc Bitcoin
+  de calcul (WHITEPAPER, lancement équitable).
 - **Pas de premine, pas de prévente, pas d'ICO.** La coinbase de la genèse est inutilisable ; chaque pièce vient des
   récompenses de bloc.
 - **Enveloppe d'émission au lancement.** L'émission totale ne peut jamais dépasser 200 VNM plus 12,5 VNM par minute

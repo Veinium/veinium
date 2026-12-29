@@ -47,7 +47,11 @@ Guides: [running a node](docs/running-a-node.md) (Windows, Linux, macOS, Docker)
 These are consensus rules in this repository, not promises:
 
 - **No early mining.** Every mainnet block after genesis must be timestamped at or after 2027-01-02 17:00 UTC
-  (`LaunchTime` 1798909200). The developers cannot mine before anyone else.
+  (`LaunchTime` 1798909200), and block 1 must contain the header of a Bitcoin block stamped at or after that time
+  (`CheckLaunchAnchor`), which nobody can know in advance: no part of the chain can be computed before the launch,
+  by the developers or by anyone else. Mining starts with the first Bitcoin block after 17:00 UTC, on average
+  about ten minutes later. Limits: a Bitcoin miner may stamp its block up to two hours ahead, and forging such a
+  header costs about half a Bitcoin block of work (WHITEPAPER, fair launch).
 - **No premine, no presale, no ICO.** The genesis coinbase is unspendable; every coin comes from block rewards.
 - **Launch emission envelope.** Total issuance can never exceed 200 VNM plus 12.5 VNM per minute since launch
   (`BaseSubsidy × (20 + ⌊t × 5 / 240⌋)`, t in seconds). That is at most 950 VNM after the first hour and about
