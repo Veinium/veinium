@@ -38,13 +38,18 @@ const (
 )
 
 var (
-	ErrMainnetNotLaunched = fmt.Errorf("mainnet opens at launch (%s UTC); use testnet until then",
+	ErrMainnetNotLaunched = fmt.Errorf("mainnet transactions open at the launch (%s UTC)",
 		time.Unix(consensus.MainNetLaunchTime, 0).UTC().Format("2006-01-02 15:04"))
 	ErrInsufficientFunds = errors.New("insufficient funds for this amount plus the network fee")
 	ErrNoSession         = errors.New("wallet is locked")
 )
 
-// ParamsFor returns the consensus parameters of a network. Mainnet is refused before its launch time.
+// Now is the clock of the mainnet launch gate (replaced in tests).
+var Now = time.Now
+
+// ParamsFor returns the consensus parameters of a network for building transactions. Mainnet is refused before
+// its launch time. Addresses are another matter: Open derives mainnet addresses at any time, so that a miner can
+// be given a mainnet address before the first block.
 func ParamsFor(network string, now time.Time) (*consensus.Params, error) {
 	switch network {
 	case "mainnet":
@@ -167,9 +172,10 @@ type Info struct {
 }
 
 // Open validates the phrase and derives account 0 of network. passphrase is the optional BIP39 passphrase
-// (NFKD-normalized by the caller).
-func Open(mnemonic, passphrase, network string, now time.Time) (*Session, error) {
-	p, err := ParamsFor(network, now)
+// (NFKD-normalized by the caller). A mainnet wallet opens before the launch too: its addresses can be shown and
+// given to a pool, and BuildAndSign refuses to sign until the launch time.
+func Open(mnemonic, passphrase, network string) (*Session, error) {
+	p, err := paramsAnyTime(network)
 	if err != nil {
 		return nil, err
 	}
@@ -372,6 +378,9 @@ func MaxSendable(us []UTXO, feeRate int64, maturity int) int64 {
 func (s *Session) BuildAndSign(r SendRequest) (*SignedTx, error) {
 	if s == nil || s.acct == nil {
 		return nil, ErrNoSession
+	}
+	if _, err := ParamsFor(s.params.Name, Now()); err != nil {
+		return nil, err
 	}
 	outs, amount, err := s.checkRequest(&r)
 	if err != nil {

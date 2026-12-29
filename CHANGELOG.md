@@ -6,6 +6,11 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
 
 ## [Unreleased]
 
+- web wallet: a mainnet wallet can be created or restored before the launch. It shows its mainnet addresses, to
+  give to a pool or a miner, and says when mining starts; it reads no balance and refuses to sign until the launch
+  time (2027-01-02 17:00 UTC), and the server still refuses mainnet requests until then. When the server has a
+  mainnet explorer configured, mainnet is the network selected on first use. The BIP44 path of mainnet addresses
+  is `m/44'/5656141'/0'/…`, as before.
 - warnings: when the last 6 blocks all come from one algorithm and the last one is more than 5 minutes old,
   `getblockchaininfo`, `getmininginfo` and `getnetworkinfo` say that the chain is waiting for a block from another
   algorithm (the rest rule), where a waiting chain used to look like a network fault.

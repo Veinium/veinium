@@ -9,7 +9,8 @@ phone or a computer and can be installed to the home screen (PWA). Nothing to in
 - **Receive**: the first unused address, a QR code (`veinium:<address>`), copy, and new addresses (gap limit 20).
 - **Send**: address check (wrong network detected), MAX, normal or fast fee with a preview, then a review step.
 - **History** with links to the explorer. **Settings**: show the phrase again (password required), change the
-  password, testnet/mainnet (mainnet stays disabled until the launch time), auto-lock delay, remove the wallet.
+  password, testnet/mainnet, auto-lock delay, remove the wallet. Before the mainnet launch time a mainnet wallet
+  shows its addresses only (to give to a pool or a miner): no balance is read and nothing can be signed.
 
 ## How it works
 
@@ -31,7 +32,8 @@ phone or a computer and can be installed to the home screen (PWA). Nothing to in
 - `webwallet/static/`: plain HTML/CSS/JS, no framework, no CDN, no external font, no analytics.
 - `webwallet/server.go` + `cmd/veinium-webwallet`: serves the app (embedded), `/config.json`, and proxies a small
   allowlist of explorer endpoints: `GET address/{a}/utxo`, `GET fee`, `GET status`, `GET tx/{id}`,
-  `POST wallet/sync`, `POST tx/broadcast`. Mainnet requests are refused before the launch time.
+  `POST wallet/sync`, `POST tx/broadcast`. Mainnet requests are refused before the launch time (the app does not
+  send any: before the launch it only derives mainnet addresses on the device).
 - Explorer additions used by the wallet (`explorer/wallet.go`): UTXOs with height/confirmations/coinbase flag,
   a batch sync of up to 200 addresses (balances, pending, history), a fee estimate, and broadcast through the
   node's `sendrawtransaction` with clear error messages. POSTs are rate-limited per IP and accept cross-origin
@@ -104,7 +106,8 @@ through Go's `crypto/rand`), shown once, and stored only encrypted:
    -trustproxy` (testnet explorer on its own port).
 2. Run the wallet server next to it, as a service:
    `veinium-webwallet -listen 127.0.0.1:8095 -testnet http://127.0.0.1:18090 -mainnet http://127.0.0.1:8090
-   -hsts -trustproxy`. Mainnet only opens at the launch time (2027-01-02 17:00 UTC), no restart needed.
+   -hsts -trustproxy`. With `-mainnet` set, mainnet is the network selected on first use; its API only opens at
+   the launch time (2027-01-02 17:00 UTC), no restart needed, and the mainnet explorer need not run before then.
 3. DNS: `wallet.veinium.org` A/AAAA → the web server (the certificate already exists).
 4. nginx: replace the current redirect in the `wallet.veinium.org` 443 server block with:
 

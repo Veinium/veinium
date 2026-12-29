@@ -64,7 +64,7 @@ func repoRoot() (string, error) {
 		return "", err
 	}
 	for {
-		if b, err := os.ReadFile(filepath.Join(dir, "go.mod")); err == nil && strings.HasPrefix(string(b), "module vein") {
+		if b, err := os.ReadFile(filepath.Join(dir, "go.mod")); err == nil && strings.Contains(strings.SplitN(string(b), "\n", 2)[0], "/veinium") {
 			return dir, nil
 		}
 		parent := filepath.Dir(dir)

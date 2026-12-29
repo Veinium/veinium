@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"syscall/js"
-	"time"
 
 	"github.com/Veinium/veinium/hd"
 	"github.com/Veinium/veinium/internal/qr"
@@ -72,7 +71,7 @@ func main() {
 		}),
 		// restore(mnemonic, passphrase, network): unlocks the wallet in this instance.
 		"restore": fn(3, func(a []js.Value) (any, error) {
-			s, err := walletcore.Open(a[0].String(), a[1].String(), a[2].String(), time.Now())
+			s, err := walletcore.Open(a[0].String(), a[1].String(), a[2].String())
 			if err != nil {
 				return nil, err
 			}

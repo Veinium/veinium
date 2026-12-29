@@ -34,11 +34,12 @@ function fmt(sat, trim = true) {
 const dateFmt = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 function netCfg() { return S.cfg.networks[S.net]; }
 function explorerTx(txid) { const e = netCfg()?.explorer; return e ? `${e}/tx/${txid}` : null; }
-function networkOpen(name) {
-  const n = S.cfg.networks[name];
-  if (!n) return false;
-  if (name === 'mainnet') return n.open && Date.now() / 1000 >= S.cfg.launchTime;
-  return true;
+// networkOpen: the network can be selected. A configured mainnet can be selected before the launch too, so that
+// its addresses exist for miners; networkLive says whether its chain can be queried (mainnet: from the launch on).
+function networkOpen(name) { return !!S.cfg.networks[name]; }
+function networkLive(name) {
+  if (!S.cfg.networks[name]) return false;
+  return name !== 'mainnet' || Date.now() / 1000 >= S.cfg.launchTime;
 }
 function launchLabel() {
   return new Date(S.cfg.launchTime * 1000).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC';
@@ -451,6 +452,12 @@ async function sync(first) {
       const saved = S.settings.scan[S.net] || {};
       derive(0, Math.max(GAP, saved.r || 0));
       derive(1, Math.max(GAP, saved.c || 0));
+      if (!networkLive(S.net)) { // mainnet before the launch: addresses only, there is no chain to read yet
+        S.tip = -1;
+        rebuild();
+        $('syncLine').textContent = `Mainnet mining starts on ${launchLabel()}. Your address is ready: you can give it to a pool or a miner now. Balances appear after the launch.`;
+        return;
+      }
       let todo = [...S.addrs[0], ...S.addrs[1]].map((a) => a.address);
       let tip = -1;
       for (let round = 0; todo.length && round < 50; round++) {
@@ -569,8 +576,9 @@ function renderReceive() {
   $('recvAddr').textContent = a.address;
   $('qr').innerHTML = core.qrSVG('veinium:' + a.address); // SVG built by internal/qr from a derived address
   $('recvPath').textContent = `Address #${a.index + 1} · ${a.path}`;
-  $('recvLead').textContent = S.net === 'mainnet' ? 'Share this address or let the sender scan the code.'
-    : `This is a ${S.net} address: send only ${S.net} VNM to it.`;
+  $('recvLead').textContent = S.net !== 'mainnet' ? `This is a ${S.net} address: send only ${S.net} VNM to it.`
+    : networkLive('mainnet') ? 'Share this address or let the sender scan the code.'
+      : `This is your mainnet address. You can give it to a pool or a miner now; nothing can be received before the launch on ${launchLabel()}.`;
   show($('recvBackup'), !S.settings.backedUp);
 }
 $('copyAddr').addEventListener('click', async () => {
@@ -687,13 +695,13 @@ function renderSettings() {
   sel.replaceChildren();
   for (const n of ['mainnet', 'testnet', 'regtest']) {
     if (!S.cfg.networks[n] && n !== 'mainnet') continue;
-    const o = el('option', null, n === 'mainnet' ? (networkOpen('mainnet') ? 'Mainnet' : `Mainnet (opens ${launchLabel()})`) : n[0].toUpperCase() + n.slice(1));
+    const o = el('option', null, n === 'mainnet' ? (!S.cfg.networks.mainnet ? 'Mainnet (not available here)' : networkLive('mainnet') ? 'Mainnet' : `Mainnet (mining starts ${launchLabel()})`) : n[0].toUpperCase() + n.slice(1));
     o.value = n;
     o.disabled = !networkOpen(n);
     o.selected = n === S.net;
     sel.append(o);
   }
-  $('netHint').textContent = S.net === 'mainnet' ? 'Real VNM.' : 'Test coins have no value. The same recovery phrase gives different addresses on each network.';
+  $('netHint').textContent = S.net === 'mainnet' ? (networkLive('mainnet') ? 'Real VNM.' : `Real VNM, from the launch on ${launchLabel()}. Until then the wallet shows your mainnet addresses only.`) : 'Test coins have no value. The same recovery phrase gives different addresses on each network.';
   $('autolock').value = String(S.settings.autolock || 5);
   const info = S.addrs[0][0]?.path?.split('/').slice(0, 4).join('/');
   $('acctPath').textContent = info || '';

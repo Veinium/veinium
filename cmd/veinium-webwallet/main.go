@@ -39,7 +39,7 @@ func main() {
 	mainnetPub := flag.String("mainnet-public", "https://explorer.veinium.org", "public mainnet explorer (transaction links)")
 	regtest := flag.String("regtest", "", "regtest explorer base URL (development and tests)")
 	regtestPub := flag.String("regtest-public", "", "public regtest explorer (transaction links)")
-	def := flag.String("default", "", "network selected on first use (default: mainnet once launched and configured, else testnet, else regtest)")
+	def := flag.String("default", "", "network selected on first use (default: mainnet if configured, else testnet, else regtest)")
 	origins := flag.String("origins", "", "extra comma-separated origins allowed to POST through the proxy (the serving host is always allowed)")
 	trustProxy := flag.Bool("trustproxy", false, "behind a reverse proxy: forward the client address it appends to X-Forwarded-For to the explorer (rate limits)")
 	hsts := flag.Bool("hsts", false, "send Strict-Transport-Security and upgrade-insecure-requests (set when served over HTTPS)")
@@ -67,7 +67,7 @@ func main() {
 	add("regtest", *regtest, *regtestPub)
 	cfg.Default = *def
 	if cfg.Default == "" {
-		for _, n := range []string{"testnet", "regtest", "mainnet"} {
+		for _, n := range []string{"mainnet", "testnet", "regtest"} {
 			if _, ok := cfg.Networks[n]; ok {
 				cfg.Default = n
 				break

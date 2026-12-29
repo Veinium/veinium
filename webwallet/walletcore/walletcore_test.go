@@ -19,7 +19,7 @@ var beforeLaunch = time.Unix(consensus.MainNetLaunchTime-1, 0)
 
 func open(t *testing.T) *Session {
 	t.Helper()
-	s, err := Open(phrase, "", "testnet", beforeLaunch)
+	s, err := Open(phrase, "", "testnet")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,8 +50,28 @@ func TestMainnetGate(t *testing.T) {
 	if p, err := ParamsFor("mainnet", time.Unix(consensus.MainNetLaunchTime, 0)); err != nil || p.Name != "mainnet" {
 		t.Fatalf("mainnet at launch: %v", err)
 	}
-	if _, err := Open(phrase, "", "mainnet", beforeLaunch); err == nil {
-		t.Fatal("mainnet wallet opened before launch")
+	// a mainnet wallet opens before the launch (addresses for miners) and refuses to sign until the launch
+	defer func(f func() time.Time) { Now = f }(Now)
+	Now = func() time.Time { return beforeLaunch }
+	m, err := Open(phrase, "", "mainnet")
+	if err != nil {
+		t.Fatalf("mainnet wallet before launch: %v", err)
+	}
+	as, err := m.Addresses(0, 0, 1)
+	if err != nil || as[0].Address != "VSz5Nd5ywAFwENU5m9JW3cUsb7vm9tNrh5" || as[0].Path != "m/44'/5656141'/0'/0/0" {
+		t.Fatalf("mainnet address before launch: %+v %v", as, err)
+	}
+	req := SendRequest{UTXOs: []UTXO{{TxID: strings.Repeat("ab", 32), Value: 5e8, Address: as[0].Address, Height: 1, Confirmations: 200}},
+		Outputs: []Output{{Address: as[0].Address, Value: 1e8}}, FeeRate: 1000}
+	if ch, e := m.Addresses(1, 0, 1); e == nil {
+		req.ChangeAddress = ch[0].Address
+	}
+	if _, err := m.BuildAndSign(req); !errors.Is(err, ErrMainnetNotLaunched) {
+		t.Fatalf("mainnet signing before launch: %v", err)
+	}
+	Now = func() time.Time { return time.Unix(consensus.MainNetLaunchTime, 0) }
+	if tx, err := m.BuildAndSign(req); err != nil || tx == nil {
+		t.Fatalf("mainnet signing at launch: %v", err)
 	}
 	if _, err := ParamsFor("bogus", beforeLaunch); err == nil {
 		t.Fatal("unknown network")
@@ -155,7 +175,7 @@ func verifyTx(t *testing.T, s *Session, st *SignedTx, us []UTXO) *types.Tx {
 func TestBuildAndSign(t *testing.T) {
 	s := open(t)
 	dest := "tCEDTHevFvG9CF6SCw3c4E7yxi9Tmnvr2x" // receive/0 of the same phrase: fine as a recipient
-	other, _ := Open("legal winner thank year wave sausage worth useful legal winner thank yellow", "", "testnet", beforeLaunch)
+	other, _ := Open("legal winner thank year wave sausage worth useful legal winner thank yellow", "", "testnet")
 	defer other.Close()
 	oa, _ := other.Addresses(0, 0, 1)
 	dest = oa[0].Address
@@ -276,12 +296,12 @@ func TestCheckMnemonic(t *testing.T) {
 	if err != nil || len(strings.Fields(m)) != 12 {
 		t.Fatal(err)
 	}
-	if _, err := Open(m+"x", "", "testnet", beforeLaunch); err == nil {
+	if _, err := Open(m+"x", "", "testnet"); err == nil {
 		t.Fatal("bad phrase opened")
 	}
 	// the BIP39 passphrase changes every address
-	a, _ := Open(phrase, "", "testnet", beforeLaunch)
-	b, _ := Open(phrase, "TREZOR", "testnet", beforeLaunch)
+	a, _ := Open(phrase, "", "testnet")
+	b, _ := Open(phrase, "TREZOR", "testnet")
 	x, _ := a.Addresses(0, 0, 1)
 	y, _ := b.Addresses(0, 0, 1)
 	if x[0].Address == y[0].Address {
