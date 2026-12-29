@@ -228,6 +228,8 @@ must upgrade before it.
 | `incorrect rpcuser or rpcpassword` | the conf has `rpcuser`/`rpcpassword`: pass the same to veinium-cli |
 | "address already in use" | another veiniumd on the same ports or data directory (the data directory is locked) |
 | mainnet node does not mine before 2027-01-02 17:00 UTC | expected: no block before the launch time is valid |
+| "waiting for the launch block" after 17:00 UTC on 2027-01-02 | expected until block 1 exists: it needs the first Bitcoin block stamped after the launch time (see [pool-integration.md](pool-integration.md), step 5) |
+| mainnet node finds no peers with a build older than v1.0.0 | expected: v1.0.0 nodes refuse older protocol versions; install v1.0.0 |
 
 Logs are in `<datadir>/debug.log`. Bugs: open an issue with `veiniumd -version` and the relevant log lines (remove
 passwords). Vulnerabilities: follow SECURITY.md, never a public issue.

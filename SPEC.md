@@ -240,6 +240,19 @@ Timestamp rules: time > median of last 11 blocks; time <= now + 2 min (now = the
   excluded and earn 0). m_a = clamp(t_a / obs_a, 0.5, 2.0), computed with exact rationals.
   reward_a = base * m_a / sum_b(obs_b * m_b), rounded down to sat. (Emission is preserved in expectation.)
 - Mainnet launch gate: every block after genesis must have time >= LaunchTime = 1798909200 (2027-01-02 17:00 UTC).
+- Mainnet launch anchor (block 1 only). The launch gate constrains the time a miner writes in its own header, so
+  on its own it would let blocks stamped after the launch be computed before it. Block 1 must therefore carry the
+  header of a Bitcoin block that did not exist before the launch: exactly one coinbase output whose scriptPubKey
+  is `6a 4c 54 "VNM" 01 <80-byte Bitcoin header>` (OP_RETURN, one push of 84 bytes), with value 0. Any other
+  output starting with `6a 4c 54 "VNM" 01` makes the block invalid. The header H must satisfy: time(H) >=
+  LaunchTime; bits(H) decode to a valid target T (not negative, zero or overflowing) with T <= 2 * target(0x170238da)
+  (0x170238da is Bitcoin's nBits at block 982,144, 2026-12-29: at least half of that difficulty); and
+  sha256d(H), read as a little-endian integer, <= T. Nothing else of Bitcoin is checked. Bitcoin lets a miner
+  stamp its block up to two hours ahead, so H can exist shortly before LaunchTime on the wall clock; block 1 itself
+  is still bound by the launch gate and by the future-time limit (time <= now + 120 s). Nodes hand out no work
+  while the chain is at height 0 (`getblocktemplate`, `createauxblock`, `getauxblock`: error -10); block 1 is made
+  by `launchblock <bitcoin header hex> <address>`, on any node, by anyone: a direct sha256d block at the starting
+  difficulty. Regtest takes the same rules with `-launchtime` (launch rehearsals).
 - Mainnet launch emission envelope: reward = min(reward, E(prev.time) - prev.supply), floored at 0, where
   E(t) = BaseSubsidy * (20 + max(0, t - LaunchTime) * 5 / (TargetSpacing * 4)) (integer division), capped at
   MaxMoney. prev.supply is the cumulative BlockReward up to prev. Testnet and regtest have no envelope.
@@ -349,7 +362,7 @@ getblockchaininfo, getblockcount, getbestblockhash, getblockhash h, getblock has
 getmininginfo (per enabled algo: id, difficulty, next reward, family, parentformat, direct), getnetworkinfo,
 getpeerinfo, createauxblock address algo -> {hash, chainid, previousblockhash, coinbasevalue, devfund, bits, height,
 target, algo} (any enabled algo, registry names), submitauxblock hash auxpowhex -> bool, getblocktemplate {algo}
-(direct mining: sha256d, scrypt, x11, groestl; carries the mandatory `devfund` output, §6.1), submitblock hex, generatetoaddress (regtest/testnet: x11/groestl direct,
+(direct mining: sha256d, scrypt, x11, groestl; carries the mandatory `devfund` output, §6.1), submitblock hex, launchblock bitcoinheaderhex address (block 1 of mainnet, §6), generatetoaddress (regtest/testnet: x11/groestl direct,
 randomx merged from a synthetic Monero parent; equihash is not CPU-mineable),
 getnewaddress, getbalance, sendtoaddress addr amount, validateaddress, listunspent, getrawtransaction,
 sendrawtransaction, getmempoolinfo, getfinality [hash], getparentregistry tag, getparentalerts, stop.

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/Veinium/veinium/internal/version"
 	"github.com/Veinium/veinium/node"
@@ -36,7 +37,7 @@ type options struct {
 	testnet, regtest, listen, norpc, nowallet, txindex, dnsseed      *bool
 	banloopback, version                                             *bool
 	port, rpcport                                                    *int
-	prune                                                            *int64
+	prune, launchtime                                                *int64
 }
 
 func newFlags(name string) (*flag.FlagSet, *options) {
@@ -45,6 +46,7 @@ func newFlags(name string) (*flag.FlagSet, *options) {
 	o.network = fs.String("network", "mainnet", "network: mainnet, testnet or regtest")
 	o.testnet = fs.Bool("testnet", false, "shortcut for -network testnet")
 	o.regtest = fs.Bool("regtest", false, "shortcut for -network regtest")
+	o.launchtime = fs.Int64("launchtime", 0, "regtest only, for launch rehearsals: unix time before which no block is valid; block 1 then needs a Bitcoin header stamped at or after it (launchblock), as on mainnet. Every node of the rehearsal must use the same value")
 	o.datadir = fs.String("datadir", "", "data directory (default "+node.DefaultDataDir("<network>")+")")
 	o.conf = fs.String("conf", "", "configuration file (default "+node.DefaultConfPath()+"); command-line flags override it")
 	o.port = fs.Int("port", 0, "P2P port (default 7740 mainnet, 17740 testnet, 27740 regtest)")
@@ -140,6 +142,14 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
+	if *o.launchtime != 0 {
+		if params.Name != "regtest" {
+			fmt.Fprintln(os.Stderr, "-launchtime is a regtest option")
+			os.Exit(2)
+		}
+		fmt.Fprintf(os.Stderr, "regtest launch rehearsal: no block before %s, block 1 needs launchblock\n",
+			time.Unix(*o.launchtime, 0).UTC().Format(time.RFC3339))
+	}
 	if !params.DevFundConfigured() {
 		// The mainnet development fund address (consensus.MainNetDevFundAddress) is still the placeholder: such a
 		// build cannot validate or mine any mainnet block, so refuse to start instead of stalling at genesis.
@@ -167,7 +177,7 @@ func main() {
 	}
 	logger := log.New(w, "", log.LstdFlags|log.Lmicroseconds)
 
-	n, err := node.New(node.Config{Network: params.Name, DataDir: dir, Listen: *o.listen, ListenAddr: *o.bind, Port: *o.port,
+	n, err := node.New(node.Config{RehearsalLaunch: *o.launchtime, Network: params.Name, DataDir: dir, Listen: *o.listen, ListenAddr: *o.bind, Port: *o.port,
 		RPCBind: *o.rpcbind, RPCPort: *o.rpcport, RPCUser: *o.rpcuser, RPCPassword: *o.rpcpass, NoRPC: *o.norpc,
 		NoWallet: *o.nowallet, Connect: o.connect, AddNode: o.addnode, GBTAlgo: *o.gbtalgo, Log: logger,
 		SeedNodes: o.seednode, NoDNSSeed: !*o.dnsseed, BanLoopback: *o.banloopback, PruneMB: *o.prune,

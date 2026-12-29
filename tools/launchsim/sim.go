@@ -124,6 +124,7 @@ func Run(cfg Config) (*Result, error) {
 	tip := consensus.NewBlockIndex(p.Genesis.Header, nil)
 	start := float64(p.Genesis.Header.Time) + 1
 	p.LaunchTime = 0
+	p.LaunchAnchorMaxTarget = nil // the simulator models difficulty and emission, not block 1's Bitcoin anchor
 	if cfg.Envelope {
 		p.LaunchTime = int64(start)
 	}

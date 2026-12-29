@@ -16,7 +16,9 @@ import (
 
 // Protocol constants.
 const (
-	ProtocolVersion = 1
+	// ProtocolVersion 2 (v1.0.0): the node enforces the launch anchor of block 1 (consensus.CheckLaunchAnchor).
+	// The wire format is the one of version 1.
+	ProtocolVersion = 2
 	MaxPayload      = 4 << 20 // > MaxBlockSize (2 MB); checked before reading the payload
 	MaxHeadersMsg   = 2000
 	MaxInvMsg       = 50000

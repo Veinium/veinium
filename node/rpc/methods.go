@@ -48,6 +48,7 @@ func methods() map[string]handler {
 		"getblocktemplate":  getBlockTemplate,
 		"submitblock":       submitBlock,
 		"generatetoaddress": generateToAddress,
+		"launchblock":       launchBlock,
 		"getnetworkhashps":  getNetworkHashPS,
 		"estimatesmartfee":  estimateSmartFee,
 		// network
@@ -1060,6 +1061,54 @@ func defaultGenerateAlgo(c *chain.Chain, p *consensus.Params) int {
 	return types.AlgoSHA256D
 }
 
+// launchBlock builds, solves and submits block 1 of a network with a launch anchor (SPEC §6): the block every
+// other block waits for. Anyone may call it, on any node, with the header of a Bitcoin block stamped at or after
+// the launch time; the node checks the header, so its source need not be trusted. Block 1 is a sha256d block at
+// the starting difficulty, which a CPU solves at once.
+func launchBlock(s *Server, ps []json.RawMessage) (any, error) {
+	if err := argCount(ps, 2, 2, "launchblock bitcoinheaderhex address"); err != nil {
+		return nil, err
+	}
+	hx, err := pString(ps, 0)
+	if err != nil {
+		return nil, err
+	}
+	hdr, err := hex.DecodeString(strings.TrimSpace(hx))
+	if err != nil || len(hdr) != consensus.BitcoinHeaderSize {
+		return nil, newErr(ErrDeserialization, "the Bitcoin header must be %d bytes of hex (bitcoin-cli getblockheader <hash> false)", consensus.BitcoinHeaderSize)
+	}
+	addr, err := pString(ps, 1)
+	if err != nil {
+		return nil, err
+	}
+	pkh, err := s.decodeAddr(addr)
+	if err != nil {
+		return nil, err
+	}
+	c := s.b.Chain
+	for {
+		t, err := mining.NewLaunchTemplate(c, consensus.P2PKHScript(pkh), hdr)
+		if err != nil {
+			if errors.Is(err, mining.ErrBeforeLaunch) {
+				return nil, templateErr(err)
+			}
+			return nil, newErr(ErrMisc, "%v", err)
+		}
+		b := t.Block
+		stale, err := solveUnlessStale(b, 1<<32, func() bool { return c.Tip().Hash != b.Header.PrevBlock })
+		if err != nil {
+			return nil, newErr(ErrMisc, "%v", err)
+		}
+		if stale {
+			continue // another block 1 arrived: NewLaunchTemplate now answers that the chain has started
+		}
+		if err := c.ProcessBlock(b); err != nil {
+			return nil, newErr(ErrMisc, "%v", err)
+		}
+		return b.Hash().String(), nil
+	}
+}
+
 // MineBlock builds, solves (CPU) and submits one block (regtest/testnet helper).
 func MineBlock(c *chain.Chain, mp *mempool.Mempool, algo int, aux bool, payScript []byte) (types.Hash, error) {
 	return mineBlock(context.Background(), c, mp, algo, aux, payScript)
@@ -1121,7 +1170,7 @@ func solveUnlessStale(b *types.Block, maxTries uint64, stale func() bool) (bool,
 // templateErr maps a template error to an RPC error. Before the announced launch the code is -10 (the code
 // Bitcoin Core uses while it cannot hand out work yet), so pool software waits and asks again.
 func templateErr(err error) *Error {
-	if errors.Is(err, mining.ErrBeforeLaunch) {
+	if errors.Is(err, mining.ErrBeforeLaunch) || errors.Is(err, mining.ErrWaitingLaunchBlock) {
 		return newErr(ErrInInitialDownload, "%v", err)
 	}
 	return newErr(ErrMisc, "%v", err)

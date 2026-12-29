@@ -37,8 +37,16 @@ RPC stays on 127.0.0.1. Do not prune. Keep the node's clock synced (NTP). Full g
    race at that height: not an error), or a rejection reason.
 5. Before the mainnet launch (2027-01-02 17:00:00 UTC) `createauxblock`, `getauxblock` and `getblocktemplate`
    return error code -10, "mining has not started: mainnet mining starts at 2027-01-02 17:00:00 UTC (in …)".
-   Keep the stratum connections open and ask again: work is handed out from the launch second on the node's own
-   clock (run NTP), and a block dated before the launch is invalid.
+   Keep the stratum connections open and ask again. A block dated before the launch is invalid, and the node
+   goes by its own clock (run NTP). From the launch second the same commands answer -10 "mining has not started:
+   waiting for the launch block" until block 1 is in the chain: block 1 must carry the header of a Bitcoin block
+   stamped at or after the launch time (SPEC §6), so it appears with the first Bitcoin block after 17:00 UTC, on
+   average about ten minutes later. Pools do not build block 1 and need no change for it: work starts at block 2,
+   with the usual templates. Anyone can make block 1 on their own node, once such a Bitcoin block exists:
+   `veinium-cli launchblock $(bitcoin-cli getblockheader <hash> false) <your VNM address>`. The node checks the
+   header, so it can also be copied from any Bitcoin block explorer. The first valid block 1 to reach the network
+   wins, as for any block. Every node must run v1.0.0 or newer: older builds do not know this rule and v1.0.0
+   nodes do not connect to them.
 6. An algo that mined the previous 6 blocks is "resting": `createauxblock` returns an error for it until another
    algo extends the tip. Keep mining the parent normally; the next template comes as soon as it is valid again.
 

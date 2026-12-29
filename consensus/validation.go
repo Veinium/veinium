@@ -185,6 +185,9 @@ func CheckContextual(b *types.Block, prev *BlockIndex, p *Params, now int64) err
 			return ErrNonFinalTx
 		}
 	}
+	if err := CheckLaunchAnchor(b, height, p); err != nil {
+		return err
+	}
 	// Development fund (SPEC §6.1): needs only the subsidy, so it is checked here, before any UTXO work.
 	return CheckDevFund(b, height, BlockReward(prev, b.Header.Algo(), p), p)
 }

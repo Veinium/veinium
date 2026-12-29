@@ -1373,7 +1373,8 @@ func (p *Peer) onVersion(b []byte) error {
 			return nil
 		}
 	}
-	if v.Version < 1 {
+	if v.Version < 1 || v.Version < p.s.p.MinPeerVersion {
+		// Older mainnet software does not enforce the launch anchor and would follow a chain this node rejects.
 		p.disconnect("obsolete protocol version")
 		return nil
 	}

@@ -86,6 +86,13 @@ type Params struct {
 	// LaunchTime, so nobody can mine the network before the announced launch. 0 disables it (testnet, regtest).
 	LaunchTime int64
 
+	// MinPeerVersion is the lowest P2P protocol version a peer may announce (0 or 1: any).
+	MinPeerVersion int32
+
+	// LaunchAnchorMaxTarget, when set (with LaunchTime > 0), makes block 1 carry the header of a Bitcoin block
+	// stamped at or after LaunchTime, with a target no easier than this one (launchanchor.go). nil disables it.
+	LaunchAnchorMaxTarget *big.Int
+
 	// FastStartLWMA lets LWMA run on the blocks available (>= FastStartMinBlocks of the algo) before the full
 	// window exists, so difficulty can climb from the floor within a few blocks at launch.
 	FastStartLWMA bool
@@ -303,6 +310,8 @@ func MainNetParams() *Params {
 	p.P2PPort, p.RPCPort = 7740, 7741
 	p.AddrVersion = 0x46 // addresses start with 'V'
 	p.LaunchTime = MainNetLaunchTime
+	p.LaunchAnchorMaxTarget = mainNetLaunchAnchorMaxTarget()
+	p.MinPeerVersion = 2 // peers must enforce the launch anchor
 	p.FastStartLWMA = true
 	p.FinalityStartHeight = MainNetFinalityStartHeight
 	p.setPowLimits(mainNetPowLimitBits)

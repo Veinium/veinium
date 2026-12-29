@@ -641,6 +641,7 @@ var usage = map[string]string{
 	"getblocktemplate":         `getblocktemplate [{"algo":"sha256d"|"scrypt"|"x11"|"groestl"}]`,
 	"submitblock":              "submitblock hexdata",
 	"generatetoaddress":        "generatetoaddress nblocks address [algo] [aux]: regtest/testnet CPU mining",
+	"launchblock":              "launchblock bitcoinheaderhex address: mine block 1, which must carry the header of a Bitcoin block stamped at or after the launch time (mainnet, while the chain is at height 0)",
 	"estimatesmartfee":         "estimatesmartfee conf_target: fee rate (VNM/kB) for confirmation within conf_target blocks",
 	"getnetworkinfo":           "getnetworkinfo: P2P state",
 	"getpeerinfo":              "getpeerinfo: connected peers",

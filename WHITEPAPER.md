@@ -189,8 +189,17 @@ eras. A block without the fund output is invalid ([SPEC §6.1](SPEC.md)).
   nonce 854673, time 2026-12-16 00:00 UTC).
 - Mainnet difficulty floors: 0x1e0fffff for sha256d, scrypt, X11 and Groestl (about 2^20 hashes, the Litecoin
   floor) and 0x1e00ffff for KawPow (about 2^24 hashes, the Ravencoin floor).
-- **Announced launch time.** Mainnet blocks dated before **2027-01-02 17:00 UTC** are invalid. Having the software
-  early gives no head start, to us or to anyone else.
+- **Announced launch time.** Mainnet blocks dated before **2027-01-02 17:00 UTC** are invalid.
+- **Block 1 is tied to Bitcoin.** A date written in a block is chosen by its miner, so the launch time alone would
+  not stop someone from computing blocks in advance and releasing them in the launch second. Block 1 must contain
+  the header of a real Bitcoin block whose own timestamp is at or after the launch time, with Bitcoin-grade proof
+  of work. That header cannot be known before a Bitcoin miner finds the block, and every Veinium block builds on
+  block 1, so no part of the chain can be prepared ahead, by us or by anyone else. In practice mining starts with
+  the first Bitcoin block after 17:00 UTC, on average about ten minutes later. Two limits, stated plainly. Bitcoin
+  lets a miner stamp its block up to two hours ahead of the real time, so a Bitcoin miner could make such a header
+  appear before 17:00 UTC, by two hours at most. And someone with a large share of Bitcoin's hashrate could spend
+  about half a Bitcoin block of work to forge one. Both need a Bitcoin miner; neither gives the days of
+  preparation that the launch time alone would allow.
 - **Launch emission envelope.** At launch, difficulty starts at those floors while large merged-mining pools
   bring their full hashrate at once, so the first blocks come much faster than one per minute. The total supply
   is therefore capped by wall-clock time: the cumulative subsidy may not exceed

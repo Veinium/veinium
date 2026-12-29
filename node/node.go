@@ -26,21 +26,24 @@ import (
 
 // Config of a node.
 type Config struct {
-	Network     string // mainnet | testnet | regtest
-	DataDir     string // network data directory (already including the network name)
-	Listen      bool   // accept inbound P2P connections
-	ListenAddr  string // P2P listen host (default 0.0.0.0)
-	Port        int    // P2P port (0 = network default; -1 = random, tests)
-	RPCBind     string // RPC listen host (default 127.0.0.1)
-	RPCPort     int    // RPC port (0 = network default; -1 = random, tests)
-	RPCUser     string
-	RPCPassword string
-	NoRPC       bool
-	NoWallet    bool
-	Connect     []string
-	AddNode     []string
-	GBTAlgo     string // default algo for getblocktemplate (sha256d)
-	Log         *log.Logger
+	Network string // mainnet | testnet | regtest
+	// RehearsalLaunch, on regtest only, gives the network the mainnet launch rules with this launch time
+	// (consensus.SetRehearsalLaunch). 0: plain regtest.
+	RehearsalLaunch int64
+	DataDir         string // network data directory (already including the network name)
+	Listen          bool   // accept inbound P2P connections
+	ListenAddr      string // P2P listen host (default 0.0.0.0)
+	Port            int    // P2P port (0 = network default; -1 = random, tests)
+	RPCBind         string // RPC listen host (default 127.0.0.1)
+	RPCPort         int    // RPC port (0 = network default; -1 = random, tests)
+	RPCUser         string
+	RPCPassword     string
+	NoRPC           bool
+	NoWallet        bool
+	Connect         []string
+	AddNode         []string
+	GBTAlgo         string // default algo for getblocktemplate (sha256d)
+	Log             *log.Logger
 	// DialInterval overrides the P2P connection manager period (tests).
 	DialInterval time.Duration
 	// SeedNodes are asked for addresses once while the address book is empty (-seednode).
@@ -120,6 +123,12 @@ func New(cfg Config) (*Node, error) {
 	p, err := ParamsFor(cfg.Network)
 	if err != nil {
 		return nil, err
+	}
+	if cfg.RehearsalLaunch != 0 {
+		if p.Name != "regtest" {
+			return nil, errors.New("a rehearsal launch time is a regtest option")
+		}
+		consensus.SetRehearsalLaunch(p, cfg.RehearsalLaunch)
 	}
 	if cfg.Log == nil {
 		cfg.Log = log.New(os.Stderr, "", log.LstdFlags)

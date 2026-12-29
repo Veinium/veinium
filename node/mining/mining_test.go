@@ -168,6 +168,7 @@ func TestAuxCache(t *testing.T) {
 // template's time and minimum time are never earlier than the launch (a block dated before it is invalid).
 func TestNoWorkBeforeLaunch(t *testing.T) {
 	p := consensus.MainNetParams()
+	p.LaunchAnchorMaxTarget = nil // the launch time rule alone; TestLaunchBlock covers the anchor of block 1
 	c, err := chain.OpenWithOptions(t.TempDir(), p, log.New(io.Discard, "", 0), chain.Options{NoSync: true})
 	if err != nil {
 		t.Fatal(err)

@@ -6,6 +6,19 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
 
 ## [Unreleased]
 
+- **consensus (mainnet block 1): launch anchor.** Block 1 must carry, in a zero-value coinbase output, the header
+  of a Bitcoin block whose own timestamp is at or after the launch time, with valid proof of work at no less than
+  half of Bitcoin's difficulty of 2026-12-29. The launch time rule only constrained the time a miner writes in
+  its own block, so blocks could have been computed before the launch and released in its first second; with the
+  anchor, nothing of the chain can exist before that Bitcoin block does. Mining starts with the first Bitcoin
+  block after 2027-01-02 17:00 UTC. Blocks from height 2 on, testnet and plain regtest are unchanged.
+- RPC: `launchblock <bitcoin header hex> <address>` makes block 1 on any node (a sha256d block at the starting
+  difficulty, solved on the CPU). Until block 1 exists, `getblocktemplate`, `createauxblock` and `getauxblock`
+  answer -10, "mining has not started: waiting for the launch block"; pool software needs no change.
+- p2p: protocol version 2. Mainnet nodes refuse peers that announce version 1: such builds do not enforce the
+  launch anchor. The wire format is unchanged; testnet and regtest accept both versions.
+- veiniumd: `-launchtime <unix time>` (regtest only) gives a private chain the mainnet launch rules, to rehearse a
+  launch.
 - web wallet: a mainnet wallet can be created or restored before the launch. It shows its mainnet addresses, to
   give to a pool or a miner, and says when mining starts; it reads no balance and refuses to sign until the launch
   time (2027-01-02 17:00 UTC), and the server still refuses mainnet requests until then. When the server has a

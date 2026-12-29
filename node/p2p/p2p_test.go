@@ -269,3 +269,19 @@ func TestPeerHeightFollowsDownloads(t *testing.T) {
 		t.Fatalf("peer height %d above our tip %d", h, tip)
 	}
 }
+
+// TestMinPeerVersion: a node whose network sets a minimum protocol version (mainnet: 2, the version that enforces
+// the launch anchor) drops a peer announcing an older one, and keeps a peer at the minimum.
+func TestMinPeerVersion(t *testing.T) {
+	clk := testutil.NewClock()
+	strict, old, ok := newNode(t, clk), newNode(t, clk), newNode(t, clk)
+	strict.Chain.Params().MinPeerVersion = p2p.ProtocolVersion + 1 // every peer of this build is "older"
+	connect(t, old, strict)
+	time.Sleep(time.Second)
+	if n := len(strict.P2P.Peers()); n != 0 {
+		t.Fatalf("a peer below the minimum version stayed connected (%d peers)", n)
+	}
+	strict.Chain.Params().MinPeerVersion = p2p.ProtocolVersion
+	connect(t, ok, strict)
+	testutil.Eventually(t, 10*time.Second, "peer at the minimum version", func() bool { return len(strict.P2P.Peers()) == 1 })
+}

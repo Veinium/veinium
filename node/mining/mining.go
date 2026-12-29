@@ -27,6 +27,11 @@ var ErrAlgoResting = errors.New("algo resting (max consecutive blocks reached)")
 // No work is handed out: a block dated before the launch is invalid, so mining now could only waste hashrate.
 var ErrBeforeLaunch = errors.New("mining has not started")
 
+// ErrWaitingLaunchBlock: the launch time has passed but block 1, which must carry a Bitcoin header stamped after
+// the launch (consensus.CheckLaunchAnchor), is not in the chain yet. Only NewLaunchTemplate builds that block;
+// pools get work from block 2 on.
+var ErrWaitingLaunchBlock = errors.New("mining has not started: waiting for the launch block (block 1, anchored to the first Bitcoin block after the launch time)")
+
 // BlockVersionBase is the base header version (BIP9-style top bits); algo and aux flag are OR-ed in.
 const BlockVersionBase = 0x20000000
 
@@ -60,6 +65,29 @@ func (t *Template) MinerValue() int64 { return t.Reward + t.Fees - t.DevFund }
 
 // NewTemplate builds a block template on the current tip paying payScript.
 func NewTemplate(c *chain.Chain, mp *mempool.Mempool, algo int, aux bool, payScript []byte) (*Template, error) {
+	return newTemplate(c, mp, algo, aux, payScript, nil)
+}
+
+// NewLaunchTemplate builds block 1 of a network with a launch anchor: a direct sha256d block whose coinbase
+// carries btcHeader, which must pass consensus.CheckLaunchAnchorHeader. It fails once the chain has a block 1.
+func NewLaunchTemplate(c *chain.Chain, payScript, btcHeader []byte) (*Template, error) {
+	p := c.Params()
+	if !p.LaunchAnchorActive(consensus.LaunchAnchorHeight) {
+		return nil, errors.New("this network has no launch block")
+	}
+	if h := c.Tip().Height; h != consensus.LaunchAnchorHeight-1 {
+		return nil, fmt.Errorf("%w (height %d)", ErrChainStarted, h)
+	}
+	if err := consensus.CheckLaunchAnchorHeader(btcHeader, p); err != nil {
+		return nil, err
+	}
+	return newTemplate(c, nil, types.AlgoSHA256D, false, payScript, btcHeader)
+}
+
+// ErrChainStarted: the launch block already exists.
+var ErrChainStarted = errors.New("the chain has already started")
+
+func newTemplate(c *chain.Chain, mp *mempool.Mempool, algo int, aux bool, payScript, anchor []byte) (*Template, error) {
 	if !types.ValidAlgo(algo) {
 		return nil, errors.New("unknown algo")
 	}
@@ -107,6 +135,9 @@ func NewTemplate(c *chain.Chain, mp *mempool.Mempool, algo int, aux bool, payScr
 	if now < t.MinTime {
 		now = t.MinTime
 	}
+	if p.LaunchAnchorActive(t.Height) && anchor == nil {
+		return nil, ErrWaitingLaunchBlock
+	}
 	var txs []*types.Tx
 	if mp != nil {
 		descs := mp.Txs()
@@ -129,6 +160,9 @@ func NewTemplate(c *chain.Chain, mp *mempool.Mempool, algo int, aux bool, payScr
 	}
 	cb := consensus.CreateCoinbaseWithDevFund(t.Height, t.Reward, t.Fees, payScript,
 		append(consensus.PushData(extra), consensus.PushData([]byte("/veiniumd/"))...), p)
+	if p.LaunchAnchorActive(t.Height) {
+		cb.Outputs = append(cb.Outputs, types.TxOut{ScriptPubKey: consensus.LaunchAnchorScript(anchor)})
+	}
 	b := &types.Block{Txs: append([]*types.Tx{cb}, txs...)}
 	b.Header.Version = BlockVersionBase
 	b.Header.SetAlgo(algo)
