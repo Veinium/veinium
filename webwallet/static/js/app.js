@@ -11,7 +11,7 @@ const S = {
   addrs: [[], []], data: new Map(), tip: -1, utxos: [], history: [], sum: null, fee: 1000,
   pendingSent: new Set(), recvIndex: -1, draft: null, sendMax: false,
   newMnemonic: null, secretDraft: null, pwMode: 'create', quiz: null, replacing: false,
-  lastActive: Date.now(), lockTimer: null, refreshTimer: null, syncing: null,
+  lastActive: Date.now(), lockTimer: null, refreshTimer: null, syncing: null, gen: 0,
 };
 
 const LOCKED_SCREENS = new Set(['home', 'receive', 'send', 'confirm', 'sent', 'history', 'settings', 'reveal', 'change-pw', 'wipe']);
@@ -410,6 +410,7 @@ async function afterUnlock() {
 function lock(reason) {
   try { core.lock(); } catch { /* engine gone */ }
   S.unlocked = false;
+  S.gen++; S.syncing = null; // a sync still in flight is abandoned; the next unlock starts its own
   S.addrs = [[], []]; S.data = new Map(); S.utxos = []; S.history = []; S.sum = null; S.draft = null;
   clearInterval(S.refreshTimer); clearTimeout(S.lockTimer);
   document.body.classList.remove('unlocked');
@@ -446,7 +447,11 @@ function lastUsed(chain) {
 
 async function sync(first) {
   if (S.syncing) return S.syncing;
-  S.syncing = (async () => {
+  // The flag is cleared through the promise itself, never from inside the function: before the mainnet launch the
+  // body below finishes without a single await, so a "finally" inside it would run before the assignment and leave
+  // a finished promise here for the life of the page (the next unlock then derived no address at all).
+  const gen = S.gen;
+  const run = (async () => {
     $('syncLine').textContent = 'Syncing…';
     try {
       const saved = S.settings.scan[S.net] || {};
@@ -464,6 +469,7 @@ async function sync(first) {
         for (let i = 0; i < todo.length; i += 200) {
           const res = await api('/wallet/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ addresses: todo.slice(i, i + 200) }) });
+          if (gen !== S.gen) return; // locked meanwhile: this answer belongs to the previous session
           tip = res.tip;
           for (const a of res.addresses) S.data.set(a.address, a);
         }
@@ -481,16 +487,18 @@ async function sync(first) {
         vault.saveSettings(S.settings);
       }
       try { S.fee = (await api('/fee')).feerate || 1000; } catch { /* keep the previous rate */ }
+      if (gen !== S.gen) return;
       rebuild();
       $('syncLine').textContent = `Synced at block ${tip.toLocaleString('en-US')} · ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
     } catch (x) {
+      if (gen !== S.gen) return;
       $('syncLine').textContent = 'Could not reach the network: ' + x.message;
       if (first) toast('Offline: showing nothing until the network is reachable.');
-    } finally {
-      S.syncing = null;
     }
   })();
-  return S.syncing;
+  S.syncing = run;
+  run.finally(() => { if (S.syncing === run) S.syncing = null; });
+  return run;
 }
 
 function rebuild() {
@@ -571,7 +579,8 @@ function renderTxs(ul, list, emptyEl) {
 // ---------- receive
 
 function renderReceive() {
-  if (!S.addrs[0].length) return;
+  if (!S.unlocked) return;
+  if (!S.addrs[0].length) derive(0, GAP); // never an empty Receive screen: the address comes from the keys, not the network
   const a = S.addrs[0][Math.max(0, S.recvIndex)];
   $('recvAddr').textContent = a.address;
   $('qr').innerHTML = core.qrSVG('veinium:' + a.address); // SVG built by internal/qr from a derived address

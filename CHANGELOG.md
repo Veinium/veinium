@@ -27,6 +27,11 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
   time (2027-01-02 17:00 UTC), and the server still refuses mainnet requests until then. When the server has a
   mainnet explorer configured, mainnet is the network selected on first use. The BIP44 path of mainnet addresses
   is `m/44'/5656141'/0'/…`, as before.
+- web wallet, fix: on mainnet before the launch, the Receive screen showed no address and no QR code after the
+  wallet had been locked and unlocked in the same page (Lock button, inactivity lock or a network switch); a
+  reload brought it back. The keys and the addresses themselves were never affected. The Receive screen now
+  derives its address from the keys in every case, and a network read still running when the wallet is locked
+  is dropped instead of being reused by the next session.
 - warnings: when the last 6 blocks all come from one algorithm and the last one is more than 5 minutes old,
   `getblockchaininfo`, `getmininginfo` and `getnetworkinfo` say that the chain is waiting for a block from another
   algorithm (the rest rule), where a waiting chain used to look like a network fault.
