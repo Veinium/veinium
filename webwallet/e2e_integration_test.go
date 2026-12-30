@@ -223,7 +223,7 @@ func TestWalletE2E(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sess, err := walletcore.Open(mnemonic, "", "regtest", time.Now())
+	sess, err := walletcore.Open(mnemonic, "", "regtest")
 	if err != nil {
 		t.Fatal(err)
 	}
