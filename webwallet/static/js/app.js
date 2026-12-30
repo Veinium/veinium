@@ -612,8 +612,13 @@ function changeTarget() {
   return c;
 }
 
+function sendClosed() { return !networkLive(S.net); } // mainnet before the launch: nothing to spend, nothing is signed
 function prepareSend() {
   err('sendErr');
+  const closed = sendClosed();
+  $('sendClosed').textContent = closed ? `Sending opens after the mainnet launch on ${launchLabel()}. Until then this wallet shows your mainnet addresses only.` : '';
+  show($('sendClosed'), closed);
+  for (const c of $('sendForm').querySelectorAll('textarea, input, button')) c.disabled = closed;
   $('sendAvail').textContent = fmt(S.sum ? S.sum.confirmed + S.utxos.filter((u) => u.trusted).reduce((t, u) => t + u.value, 0) : 0);
   $('feeNormal').textContent = `~${fmt(core.feeFor(1, 2, S.fee))} VNM`;
   $('feeFast').textContent = `~${fmt(core.feeFor(1, 2, S.fee * 2))} VNM`;
@@ -640,6 +645,7 @@ function checkTo() {
 }
 $('sendAmt').addEventListener('input', () => { S.sendMax = false; $('amtMsg').textContent = ''; err('sendErr'); });
 $('maxBtn').addEventListener('click', () => {
+  if (sendClosed()) return;
   const max = core.summary(spendable(), feeRate()).max;
   if (!max) { toast('Nothing to send yet.'); return; }
   $('sendAmt').value = core.formatAmount(max);
@@ -651,6 +657,7 @@ for (const r of document.querySelectorAll('input[name=fee]')) r.addEventListener
 $('sendForm').addEventListener('submit', (e) => {
   e.preventDefault();
   err('sendErr');
+  if (sendClosed()) return prepareSend();
   if (!checkTo()) { $('sendTo').focus(); return err('sendErr', $('toMsg').textContent || 'Enter the recipient address.'); }
   let value;
   try { value = core.parseAmount($('sendAmt').value.replace(',', '.')); } catch (x) { $('sendAmt').focus(); return err('sendErr', x.message); }

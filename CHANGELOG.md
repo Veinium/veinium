@@ -32,6 +32,8 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
   reload brought it back. The keys and the addresses themselves were never affected. The Receive screen now
   derives its address from the keys in every case, and a network read still running when the wallet is locked
   is dropped instead of being reused by the next session.
+- web wallet: on mainnet before the launch the Send screen says when sending opens and its fields and Review
+  button are disabled (it looked usable, although nothing could be signed).
 - warnings: when the last 6 blocks all come from one algorithm and the last one is more than 5 minutes old,
   `getblockchaininfo`, `getmininginfo` and `getnetworkinfo` say that the chain is waiting for a block from another
   algorithm (the rest rule), where a waiting chain used to look like a network fault.
