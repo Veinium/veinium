@@ -1,13 +1,34 @@
 package rpc_test
 
 import (
+	"bytes"
+	"log"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/Veinium/veinium/node"
 	"github.com/Veinium/veinium/node/internal/testutil"
 )
+
+// lockedBuf is a log sink that can be read while the node writes to it.
+type lockedBuf struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedBuf) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuf) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
 
 // Bitcoin block 982,144, header time 1798538679 (see consensus/launchanchor_test.go).
 const launchBTCHeader = "0000002e300bebd590facb0ed83367a3e54305ce67a2e45674cd000000000000000000000ccb0a84f455bbd7870180a5c13378de41ddfec078ff3e96bb2191318a8a5918b785336bda3802179a1392b3"
@@ -19,8 +40,9 @@ func TestLaunchBlockRPC(t *testing.T) {
 	const launch = 1798538679
 	clk := testutil.NewClock()
 	clk.Set(launch - 100)
+	var logs lockedBuf
 	n, err := node.New(node.Config{Network: "regtest", RehearsalLaunch: launch, DataDir: t.TempDir(), Listen: true,
-		ListenAddr: "127.0.0.1", Port: -1, RPCPort: -1, RPCUser: "u", RPCPassword: "p", Log: testutil.Logger(t),
+		ListenAddr: "127.0.0.1", Port: -1, RPCPort: -1, RPCUser: "u", RPCPassword: "p", Log: log.New(&logs, "", 0),
 		DialInterval: time.Hour})
 	if err != nil {
 		t.Fatal(err)
@@ -68,6 +90,14 @@ func TestLaunchBlockRPC(t *testing.T) {
 		t.Fatalf("launch block height %v", blk["height"])
 	}
 	wantErr("after block 1", "already started", "launchblock", launchBTCHeader, addr)
+	wantLog := "chain: launch block " + h1 + " connected at height 1, anchored to Bitcoin block " +
+		"000000000000000000017bfa42d4226bdee9295bcfbe7d8d6c4b40bc4af2a26c stamped 2026-12-29 10:04:39 UTC"
+	for i := 0; !strings.Contains(logs.String(), wantLog); i++ {
+		if i == 100 {
+			t.Fatalf("no log line for the launch block; log:\n%s", logs.String())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 	tn.call(t, &info, "getblockchaininfo")
 	if w := info["warnings"].(string); strings.Contains(w, "waiting for block 1") {
 		t.Fatalf("warnings after block 1: %q", w)

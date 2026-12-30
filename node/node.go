@@ -154,6 +154,7 @@ func New(cfg Config) (*Node, error) {
 	}
 	n.Mempool = mempool.New(n.Chain)
 	n.Chain.Subscribe(n.Mempool)
+	n.Chain.Subscribe(launchLogger{p: p, log: cfg.Log})
 	if !cfg.NoWallet {
 		if n.Wallet, err = wallet.Open(cfg.DataDir, n.Chain, poolAdapter{n.Mempool}); err != nil {
 			n.Chain.Close()

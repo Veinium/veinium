@@ -16,7 +16,8 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
   difficulty, solved on the CPU). Until block 1 exists, `getblocktemplate`, `createauxblock` and `getauxblock`
   answer -10, "mining has not started: waiting for the launch block"; pool software needs no change. In that state
   the `warnings` field of `getblockchaininfo`, `getmininginfo` and `getnetworkinfo` says that the chain is waiting
-  for block 1.
+  for block 1. When the launch block joins the chain, every node writes one log line with its hash and the hash
+  and time of the Bitcoin block it is anchored to.
 - p2p: protocol version 2. Mainnet nodes refuse peers that announce version 1: such builds do not enforce the
   launch anchor. The wire format is unchanged; testnet and regtest accept both versions.
 - veiniumd: `-launchtime <unix time>` (regtest only) gives a private chain the mainnet launch rules, to rehearse a
