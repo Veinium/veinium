@@ -85,7 +85,7 @@ find_anchor() {
 }
 
 log "start: launch time $LAUNCH_TIME ($(date -u -d "@$LAUNCH_TIME" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)), bitcoin source: ${BTC_CLI:-$BTC_API}, dry run: $DRY_RUN, $BOUNDED"
-ANCHOR=''; TIP_SEEN=''; last=''; CHECKED_TIP=''; SOURCE_OK=1; was_ok=1; LAST_OK=$(date +%s); beat=$LAST_OK
+ANCHOR=''; TIP_SEEN=''; last=''; CHECKED_TIP=''; SOURCE_OK=1; was_ok=1; LAST_OK=''; beat=$(date +%s)
 while :; do
   if find_anchor; then
     log "Bitcoin block $ANCHOR_HASH is stamped $ANCHOR_TIME, at or after the launch time"
@@ -100,7 +100,8 @@ while :; do
   [ "$TIP_SEEN" != "$last" ] && { log "waiting: Bitcoin tip ${TIP_SEEN:-unreachable}, launch time $LAUNCH_TIME"; last=$TIP_SEEN; beat=$now; }
   if [ $((now - beat)) -ge "$HEARTBEAT" ]; then
     if [ "$now" -lt "$LAUNCH_TIME" ]; then left="launch time in $((LAUNCH_TIME - now))s"; else left="launch time passed $((now - LAUNCH_TIME))s ago"; fi
-    log "still waiting: Bitcoin tip ${TIP_SEEN:-unreachable}, last answer from the Bitcoin source $((now - LAST_OK))s ago, $left"
+    if [ -n "$LAST_OK" ]; then ans="last answer from the Bitcoin source $((now - LAST_OK))s ago"; else ans="no answer from the Bitcoin source since the start"; fi
+    log "still waiting: Bitcoin tip ${TIP_SEEN:-unreachable}, $ans, $left"
     beat=$now
   fi
   sleep "$POLL"
