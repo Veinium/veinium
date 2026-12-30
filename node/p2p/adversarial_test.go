@@ -188,6 +188,9 @@ func TestOversizedMessageDisconnects(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitClosed(t, conn, a.Params.Magic, 10*time.Second)
+	// The socket can close before the node drops the peer from its list: wait, or rawPeer below counts it as
+	// already connected and never sees the list grow.
+	testutil.Eventually(t, 10*time.Second, "first peer removed", func() bool { return len(a.P2P.Peers()) == 0 })
 	// A block message whose payload decodes to more than MaxBlockSize is refused with a full ban score.
 	conn2 := rawPeer(t, a)
 	cb := consensus.CreateCoinbase(1, 0, make([]byte, consensus.MaxBlockSize), nil)
