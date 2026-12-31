@@ -6,6 +6,10 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-31
+
+The mainnet release. Every mainnet node must run it.
+
 - **consensus (mainnet block 1): launch anchor.** Block 1 must carry, in a zero-value coinbase output, the header
   of a Bitcoin block whose own timestamp is at or after the launch time, with valid proof of work at no less than
   half of Bitcoin's difficulty of 2026-12-29. The launch time rule only constrained the time a miner writes in
@@ -34,6 +38,8 @@ builds are pre-releases of 1.0.0. The 1.0.0-testnet1 to -testnet3 entries were r
   is dropped instead of being reused by the next session.
 - web wallet: on mainnet before the launch the Send screen says when sending opens and its fields and Review
   button are disabled (it looked usable, although nothing could be signed).
+- veinium-cli: the passphrase of `encryptwallet`, `walletpassphrase` and `walletpassphrasechange` is always sent
+  as text; a passphrase made of digits only was sent as a number and refused by the node.
 - warnings: when the last 6 blocks all come from one algorithm and the last one is more than 5 minutes old,
   `getblockchaininfo`, `getmininginfo` and `getnetworkinfo` say that the chain is waiting for a block from another
   algorithm (the rest rule), where a waiting chain used to look like a network fault.

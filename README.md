@@ -18,7 +18,8 @@ VNM is mined **by algorithm, not by coin**. Whatever you mine today (ASIC, GPU o
 No premine, no presale. Every VNM comes from block rewards: 97 % of each block subsidy (and all fees) goes to the
 miner, 3 % to a protocol development fund written in the consensus rules and visible on-chain.
 
-> Status: **pre-launch / testnet**. There is no mainnet yet. Consensus constants may still change.
+> Status: **mainnet release 1.0.0**. Mainnet mining starts on 2 January 2027 with the first Bitcoin block after
+> 17:00 UTC; until then a mainnet node stays at height 0. The public testnet keeps running.
 > The code name during development was "VEIN".
 
 French version: [README.fr.md](README.fr.md). Design and economics: [WHITEPAPER.md](WHITEPAPER.md).
@@ -164,7 +165,7 @@ bin/veinium-cli -testnet -datadir ./data/testnet getblockchaininfo
 
 | network | P2P port | RPC port | address prefix | magic |
 |---|---|---|---|---|
-| mainnet (not launched) | 7740 | 7741 | `V…` (version 0x46) | `f7 56 4e 4d` |
+| mainnet (launch 2027-01-02) | 7740 | 7741 | `V…` (version 0x46) | `f7 56 4e 4d` |
 | testnet | 17740 | 17741 | `t…` (version 0x7f) | `f7 76 6e 33` |
 | regtest | 27740 | 27741 | `t…` (version 0x7f) | `f7 72 6e 6d` |
 

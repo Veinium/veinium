@@ -79,8 +79,8 @@ func main() {
 		u, pw, _ = strings.Cut(strings.TrimSpace(string(raw)), ":")
 	}
 	params := []json.RawMessage{}
-	for _, a := range args[1:] {
-		if json.Valid([]byte(a)) && !isBareWord(a) {
+	for i, a := range args[1:] {
+		if json.Valid([]byte(a)) && !isBareWord(a) && !isTextParam(args[0], i) {
 			params = append(params, json.RawMessage(a))
 		} else {
 			q, _ := json.Marshal(a)
@@ -132,6 +132,18 @@ func main() {
 
 // isBareWord: hex strings like "1e5" or block hashes made only of digits are still valid JSON numbers; treat
 // 64-char hex as strings.
+// isTextParam: parameter i of method is a passphrase, always sent as a string. Without this a passphrase made of
+// digits only (or "true", "null") went out as a JSON number and the node refused it.
+func isTextParam(method string, i int) bool {
+	switch method {
+	case "encryptwallet", "walletpassphrase":
+		return i == 0
+	case "walletpassphrasechange":
+		return i == 0 || i == 1
+	}
+	return false
+}
+
 func isBareWord(a string) bool {
 	return len(a) == 64
 }

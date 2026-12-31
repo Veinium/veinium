@@ -21,8 +21,9 @@ Pas de premine, pas de prévente. Chaque VNM provient d'une récompense de bloc 
 bloc (et tous les frais) vont au mineur, 3 % à un fonds de développement du protocole inscrit dans les règles de
 consensus et visible on-chain.
 
-> Statut : **pré-lancement / testnet**. Il n'existe pas encore de mainnet. Les constantes de consensus peuvent
-> encore changer. Le nom de code pendant le développement était « VEIN ».
+> Statut : **version 1.0.0, celle du mainnet**. Le minage du mainnet commence le 2 janvier 2027 avec le premier
+> bloc Bitcoin après 17:00 UTC ; d'ici là un nœud mainnet reste à la hauteur 0. Le testnet public continue.
+> Le nom de code pendant le développement était « VEIN ».
 
 Version anglaise : [README.md](README.md). Conception et économie : [WHITEPAPER.md](WHITEPAPER.md).
 Règles exactes : [SPEC.md](SPEC.md).
@@ -170,7 +171,7 @@ bin/veinium-cli -testnet -datadir ./data/testnet getblockchaininfo
 
 | réseau | port P2P | port RPC | préfixe d'adresse | magic |
 |---|---|---|---|---|
-| mainnet (pas encore lancé) | 7740 | 7741 | `V…` (version 0x46) | `f7 56 4e 4d` |
+| mainnet (lancement le 2027-01-02) | 7740 | 7741 | `V…` (version 0x46) | `f7 56 4e 4d` |
 | testnet | 17740 | 17741 | `t…` (version 0x7f) | `f7 76 6e 33` |
 | regtest | 27740 | 27741 | `t…` (version 0x7f) | `f7 72 6e 6d` |
 
